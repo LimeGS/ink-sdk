@@ -28,7 +28,7 @@ from .registry import get_adapter
 from .renderers.base import Renderer
 from .renderers.vc_render_tifxyz import VcRenderTifxyzRenderer
 from .resolver import inspect_plan, with_render_spec
-from .training_overlap import lookup_segment
+from .training_overlap import _lookup_failed, lookup_segment
 
 
 def _utc() -> str:
@@ -40,8 +40,12 @@ def _training_overlap(profile: ModelProfile, segment: Segment, ctx: RunContext) 
 
     Called with the segment as given (before any render), so the flag is resolved from the
     original input; a battery cell passes the identifiers it resolved before writing windows.
+    A parsing or lookup error becomes ``unknown`` with a note and never aborts the run.
     """
-    return lookup_segment(profile.id, segment, ctx)
+    try:
+        return lookup_segment(profile.id, segment, ctx)
+    except Exception as exc:
+        return _lookup_failed(profile.id, exc)
 
 
 def _models_dir(ctx: RunContext) -> Path:

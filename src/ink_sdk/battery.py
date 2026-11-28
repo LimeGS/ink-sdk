@@ -38,7 +38,7 @@ from .errors import InkSDKError
 from .io import open_volume_array, write_json, write_zarr
 from .prepare import plan_scale
 from .profiles import ModelProfile
-from .training_overlap import lookup_ids, resolve_input, short_flag
+from .training_overlap import _lookup_failed, lookup_ids, resolve_input, short_flag
 
 
 # ---------- tiny PNG writer (no Pillow dependency) ----------
@@ -146,8 +146,21 @@ def run_battery(
         raise InkSDKError(f"--ensemble must be forward or reverse (the reading side), not {ensemble!r}")
     # Training overlap: resolve scroll/segment once, from the ORIGINAL input, before any
     # temporary window is written, so every cell reports what a single infer would.
-    overlap_input = resolve_input(surface_volume, scroll=ctx.scroll, segment=ctx.segment)
-    overlap = {p.id: lookup_ids(p.id, overlap_input) for p in profiles}
+    # A lookup error becomes unknown and must not abort the battery.
+    try:
+        overlap_input = resolve_input(surface_volume, scroll=ctx.scroll, segment=ctx.segment)
+    except Exception as exc:
+        overlap_input = {"scroll": None, "segment_id": None, "public_w": None,
+                         "label_case": None, "label_w": None, "from": [str(surface_volume)],
+                         "ambiguous": []}
+        overlap = {p.id: _lookup_failed(p.id, exc, overlap_input) for p in profiles}
+    else:
+        overlap = {}
+        for p in profiles:
+            try:
+                overlap[p.id] = lookup_ids(p.id, overlap_input)
+            except Exception as exc:
+                overlap[p.id] = _lookup_failed(p.id, exc, overlap_input)
     if ctx.dry_run:
         return {"layers": n, "cells": [dataclasses.asdict(c) for c in cells], "skipped": skipped,
                 "training_overlap": overlap}

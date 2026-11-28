@@ -44,7 +44,6 @@ identifiers live here; no scroll data.
 """
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -356,11 +355,6 @@ def resolve_input(*paths, scroll=None, segment=None) -> dict:
     return merged
 
 
-def ids_from_paths(*paths, scroll=None, segment=None) -> dict:
-    """Backwards-compatible name for :func:`resolve_input`."""
-    return resolve_input(*paths, scroll=scroll, segment=segment)
-
-
 def segment_paths(segment) -> list:
     """The original-input paths of a Segment that identify it (not render outputs or windows)."""
     if segment is None:
@@ -414,26 +408,12 @@ def _basis(spec: dict) -> str | None:
 
 
 # ---------- registry ----------
-def load_registry(path=None, include_builtin: bool = True) -> list[dict]:
-    """Built-in entries plus a user JSON file (a list of entries, or {"entries": [...]}).
-
-    User entries come first, so they win when both list a profile. Each entry should list
-    exact ``profiles`` ids (a ``profile`` string is also accepted), and may name the entry it
-    was fine-tuned from with ``fine_tuned_from`` (a ``key``). Held-out records need a
-    ``basis`` (or ``confidence``) of ``stated`` or ``complete list``; ``after upload`` and
-    anything else stay unknown.
-    """
-    reg: list[dict] = []
-    if path:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-        data = data.get("entries", []) if isinstance(data, dict) else data
-        for entry in data:
-            entry = dict(entry)
-            if "profiles" not in entry:
-                ident = entry.get("profile") or entry.get("model")
-                entry["profiles"] = [ident] if ident else []
-            reg.append({"source": f"user file {path}", **entry})
-    return reg + (list(BUILTIN) if include_builtin else [])
+def _lookup_failed(profile_id=None, exc: BaseException | None = None, ids=None) -> dict:
+    """Unknown flag used when a lookup raises: metadata must not abort a run."""
+    message = f"{type(exc).__name__}: {exc}" if exc is not None else "lookup failed"
+    if len(message) > 500:
+        message = message[:200] + " [...] " + message[-200:]
+    return {**_empty(profile_id, ids or {}), "note": f"training-overlap lookup failed ({message})"}
 
 
 def _profiles_of(entry: dict) -> set[str]:
@@ -609,11 +589,6 @@ def resolve_for(segment=None, ctx=None) -> dict:
 def lookup_segment(profile_id, segment=None, ctx=None, *, registry=None) -> dict:
     """Look up training overlap for a Segment and a RunContext (single ``infer`` / ``inspect``)."""
     return lookup_ids(profile_id, resolve_for(segment, ctx), registry=registry)
-
-
-def is_in_sample(profile_id, scroll=None, segment=None, *, paths: Iterable[Any] = (), registry=None):
-    """True = in-sample (the checkpoint or its base trained on it), False = held out, None = unknown."""
-    return lookup_profile(profile_id, scroll, segment, paths=paths, registry=registry)["status"]
 
 
 def short_flag(overlap: dict | None) -> str:

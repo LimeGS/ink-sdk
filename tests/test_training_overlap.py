@@ -17,9 +17,6 @@ from ink_sdk.resolver import build_segment
 from ink_sdk.runner import infer, inspect
 from ink_sdk.runner import infer as runner_infer
 from ink_sdk.training_overlap import (
-    ids_from_paths,
-    is_in_sample,
-    load_registry,
     lookup_profile,
     lookup_segment,
     norm_scroll,
@@ -27,6 +24,10 @@ from ink_sdk.training_overlap import (
     segment_ids,
     short_flag,
 )
+
+
+def _status(profile, scroll=None, segment=None, *, paths=(), registry=None):
+    return lookup_profile(profile, scroll, segment, paths=paths, registry=registry)["status"]
 
 SEED42 = "ink_9um@scrollprize-seed42-step75000"
 SEED43 = "ink_9um@scrollprize-seed43-step75000"
@@ -73,7 +74,7 @@ def test_v8in_held_out_on_w030_ahn_stays_unknown():
     assert ahn["status"] is None
     assert ahn["lineage"] == ["A-hn s0-s2", "YoussefMoNader/ink-8um-v8in"]
     assert "part of the lineage" in ahn["note"]
-    assert is_in_sample(AHN0, paths=[W030_PATH]) is None
+    assert _status(AHN0, paths=[W030_PATH]) is None
 
 
 def test_unlisted_profile_is_unknown():
@@ -101,10 +102,10 @@ def test_0343p_held_out_only_where_the_evidence_establishes_it():
 
 def test_label_cases_are_not_confused_with_public_w_numbers():
     # pherc0139-w029 is public w045 (held out for v8-in), not public w029.
-    assert is_in_sample(V8IN, "PHerc0139", "pherc0139-w029") is False
-    assert is_in_sample(V8IN, "PHerc0139", "pherc0139-w028") is True  # public w044
-    assert is_in_sample(V8IN, "PHerc0139", "pherc0139-w044") is None
-    assert is_in_sample(SEED42, "PHerc0139", _folder("w033")) is None  # "?" in jo-tud's table
+    assert _status(V8IN, "PHerc0139", "pherc0139-w029") is False
+    assert _status(V8IN, "PHerc0139", "pherc0139-w028") is True  # public w044
+    assert _status(V8IN, "PHerc0139", "pherc0139-w044") is None
+    assert _status(SEED42, "PHerc0139", _folder("w033")) is None  # "?" in jo-tud's table
 
 
 def _folder(w: str) -> str:
@@ -123,10 +124,10 @@ def test_table_by_public_id_folder_and_label_case():
     for w, sid_case in P0139.items():
         sid, case = sid_case
         folder = f"/data/PHerc0139/{_folder(w)}/sv.zarr"
-        assert is_in_sample(SEED42, paths=[folder]) is want_ink9[w]
-        assert is_in_sample(V8IN, "PHerc0139", sid) is want_v8[w]
+        assert _status(SEED42, paths=[folder]) is want_ink9[w]
+        assert _status(V8IN, "PHerc0139", sid) is want_v8[w]
         if case:
-            assert is_in_sample(SEED42, "PHerc0139", case) is want_ink9[w]
+            assert _status(SEED42, "PHerc0139", case) is want_ink9[w]
 
 
 def test_path_without_scroll_is_unknown_until_overrides():
@@ -134,7 +135,7 @@ def test_path_without_scroll_is_unknown_until_overrides():
     assert lookup_profile(SEED42, paths=[bare])["status"] is None
     flagged = lookup_profile(SEED42, scroll="PHerc0139", segment=W030_FOLDER, paths=[bare])
     assert flagged["status"] is True
-    ids = ids_from_paths(bare, scroll="PHerc0139", segment=W030_FOLDER)
+    ids = resolve_input(bare, scroll="PHerc0139", segment=W030_FOLDER)
     assert ids["scroll"] == "139" and ids["segment_id"] == "20250108000005" and ids["public_w"] == "w030"
 
 
@@ -159,7 +160,7 @@ def test_dense_native_config_only_entries():
     for w in ("w032", "w034", "w046", "w049", "w050"):
         result = lookup_profile(DENSE, "PHerc0139", f"20990101000000-{w}_x")
         assert result["status"] is True and "mapping not checked" in result["confidence"]
-        assert is_in_sample(SEED42, "PHerc0139", f"20990101000000-{w}_x") is None
+        assert _status(SEED42, "PHerc0139", f"20990101000000-{w}_x") is None
 
 
 def _infer_on_mesh(tmp_path, mesh, ct, profile_id, **ctx_kw):
@@ -262,7 +263,7 @@ def test_trace_v3b_w043_surfaces_inherited_overlap():
     assert "pherc0139-w043" in result["matched"] or result["matched"] == "20260112000000"
     assert "checkpoint selection" in result["note"]
     # the same through the label case name
-    assert is_in_sample(TRACE, "PHerc0139", "pherc0139-w043") is True
+    assert _status(TRACE, "PHerc0139", "pherc0139-w043") is True
 
 
 def test_inherited_overlap_without_own_record():
@@ -279,15 +280,9 @@ def test_checkpoint_selection_alone_is_not_held_out():
     assert "checkpoint selection" in result["note"]
 
 
-def _user_registry(tmp_path, entries):
-    path = tmp_path / "overlap.json"
-    path.write_text(json.dumps({"entries": entries}), encoding="utf-8")
-    return load_registry(path, include_builtin=False)
-
-
-def test_held_out_basis_rules(tmp_path):
+def test_held_out_basis_rules():
     seg = {"scroll": "PHerc0841", "segment_id": "20260220213127"}
-    reg = _user_registry(tmp_path, [
+    reg = [
         {"key": "a", "model": "A", "profiles": ["x@after"], "held_out": [{**seg, "confidence": "after upload"}]},
         {"key": "b", "model": "B", "profiles": ["x@nobasis"], "held_out": [dict(seg)]},
         {"key": "c", "model": "C", "profiles": ["x@stated"], "held_out": [{**seg, "basis": "stated"}]},
@@ -298,7 +293,7 @@ def test_held_out_basis_rules(tmp_path):
          "held_out": [{**seg, "basis": "complete list"}]},
         {"key": "g", "model": "G", "profiles": ["x@dangling"], "fine_tuned_from": "missing",
          "held_out": [{**seg, "basis": "stated"}]},
-    ])
+    ]
     look = lambda pid: lookup_profile(pid, "PHerc0841", "20260220213127", registry=reg)  # noqa: E731
     assert look("x@after")["status"] is None and "after upload" in look("x@after")["note"]
     assert look("x@nobasis")["status"] is None
@@ -311,13 +306,13 @@ def test_held_out_basis_rules(tmp_path):
     assert look("x@dangling")["status"] is None
 
 
-def test_in_sample_in_the_base_wins_over_a_held_out_claim(tmp_path):
+def test_in_sample_in_the_base_wins_over_a_held_out_claim():
     seg = {"scroll": "PHerc0139", "segment_id": "20260112000000"}
-    reg = _user_registry(tmp_path, [
+    reg = [
         {"key": "ft", "model": "FT", "profiles": ["x@ft"], "fine_tuned_from": "base",
          "held_out": [{**seg, "basis": "stated"}]},
         {"key": "base", "model": "Base", "profiles": ["x@base"], "in_sample": [dict(seg)]},
-    ])
+    ]
     result = lookup_profile("x@ft", "PHerc0139", "20260112000000", registry=reg)
     assert result["status"] is True and result["inherited"]
     assert "overridden" in result["note"]
@@ -403,3 +398,39 @@ def test_battery_dry_run_and_inspect_agree_for_every_listed_profile(tmp_path):
     assert report["training_overlap"][TRACE]["inherited"] is True
     assert report["training_overlap"][V8IN]["status"] is False
     assert report["training_overlap"][READER]["status"] is None
+
+
+# ---------- a lookup error must not abort a run ----------
+def test_lookup_error_does_not_abort_infer(tmp_path, mesh, ct, monkeypatch):
+    def boom(*_a, **_k):
+        raise ValueError("bad segment id")
+
+    monkeypatch.setattr("ink_sdk.runner.lookup_segment", boom)
+    result, receipt = _infer_on_mesh(tmp_path, mesh, ct, SEED42, scroll="PHerc0139", segment=W030_FOLDER)
+    assert result.maps and "forward" in result.maps
+    overlap = receipt["training_overlap"]
+    assert overlap["status"] is None
+    assert overlap["flag"] == "unknown"
+    assert "ValueError" in overlap["note"] and "bad segment id" in overlap["note"]
+    assert receipt["liveness"]["forward"]["verdict"]
+
+
+def test_lookup_error_does_not_abort_battery(tmp_path, monkeypatch):
+    def boom(*_a, **_k):
+        raise ValueError("bad segment id")
+
+    monkeypatch.setattr("ink_sdk.battery.resolve_input", boom)
+    original = write_zarr_volume(tmp_path / "PHerc0139" / "20250108000005-w030_x" / "sv.zarr", (21, 16, 16), 9.6)
+    profile = get_profile(SEED42)
+    ctx = RunContext(cache_dir=tmp_path / "cache", models_dir=tmp_path / "models", workdir=tmp_path / "work",
+                     overwrite=True, on_degenerate="warn")
+    report = run_battery(_SDK(), original, 9.6, [profile], tmp_path / "battery", ctx,
+                         centres=(0,), steps=(1,), thresholds=(0.5,), thumb_px=32, say=lambda _m: None)
+    cell = report["cells"][0]
+    assert cell.get("ok"), cell.get("error")
+    assert cell["training_overlap"]["status"] is None
+    assert "ValueError" in cell["training_overlap"]["note"]
+    receipt = json.loads((Path(cell["dir"]) / "INK_SDK_RECEIPT.json").read_text())
+    # infer uses the precomputed overlap_input, so its receipt is also unknown
+    assert receipt["training_overlap"]["status"] is None
+    assert "forward" in receipt["maps"]

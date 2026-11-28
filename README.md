@@ -238,8 +238,11 @@ jo-tud's tables on [villa PR #2349](https://github.com/ScrollPrize/villa/pull/23
 [ink-sdk #17](https://github.com/LimeGS/ink-sdk/issues/17), and records the lineage of TRACE v3B
 (fine-tuned from ink_9um seed 42) and the A-hn seeds (fine-tuned from v8-in). Other profiles are
 `unknown`. Scroll and segment names are resolved once from the original input (surface volume, mesh,
-CT); `--scroll` and `--segment` override them. The battery resolves them before it writes its depth
-windows, so a battery cell and a single `infer` on the same input report the same flag.
+CT), reading every path component, parent folders included: a folder such as `.../w043_tests/` can
+set the public w-number and yield in-sample or unknown. When the path also has a 14-digit segment
+id, a parent folder does not produce a false held-out (a conflicting w-number is ambiguous, hence
+unknown). `--scroll` and `--segment` override them. The battery resolves them before it writes its
+depth windows, so a battery cell and a single `infer` on the same input report the same flag.
 
 ---
 
