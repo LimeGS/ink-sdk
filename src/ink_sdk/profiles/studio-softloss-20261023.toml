@@ -32,10 +32,12 @@ normalization = "clip-200-divide-255"
 clip = 200.0
 divisor = 255.0
 tile = 128
-overlap = 0.5
-# 64 + Hann is the tiling of the 0211 submission and of upstream's infer.sh. Upstream's library default (96, no
-# blend) writes each 96 px tile edge to edge and leaves a visible tile grid on the map.
-stride = 64
+overlap = 0.75
+# Upstream's library default (96, no blend) writes each 96 px tile edge to edge and leaves a visible tile grid on the
+# map. 64 + Hann, the tiling of the 0211 submission and of upstream's infer.sh, still leaves a fainter 64 px grid:
+# neighbouring windows hand over within about 16 px, where they often disagree. 32 + Hann removes it, for 4x the
+# windows. For the submission tiling, run a copy of this profile with stride = 64.
+stride = 32
 
 [execution]
 direction = "both"

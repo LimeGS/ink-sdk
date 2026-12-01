@@ -51,7 +51,7 @@ def test_builtin_profiles_are_exact():
         assert ahn.adapter == "v8in" and ahn.input.depth == 24 and ahn.checkpoint.sha256.startswith(prefix)
     assert get_profile("v8in@ink-8um-v8in").checkpoint.sha256.startswith("3b94548d")
     studio = get_profile("studio@softloss-20261023")
-    assert studio.adapter == "studio" and studio.input.depth == 16 and studio.input.stride == 64
+    assert studio.adapter == "studio" and studio.input.depth == 16 and studio.input.stride == 32
     assert studio.checkpoint.sha256.startswith("96b32628") and studio.checkpoint.url.startswith("https://github.com/")
     assert studio.output.primary == "reverse" and studio.execution.blend == "hann"
 

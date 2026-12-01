@@ -56,7 +56,7 @@ def test_studio_adapter_orders_and_tiling(tmp_path, monkeypatch):
     raw = adapter.run(prepared, profile, RunContext(device="cpu", workdir=tmp_path, models_dir=tmp_path))
     (fwd, *rest_f), (rev, *rest_r) = seen
     assert fwd == list(range(8, 24)) and rev == list(range(23, 7, -1))
-    assert rest_f == ["cpu", 8, "fp32", 64, "hann"]          # bf16 falls back to fp32 off CUDA
+    assert rest_f == ["cpu", 8, "fp32", 32, "hann"]          # bf16 falls back to fp32 off CUDA
     assert raw.maps["forward"].shape == (20, 30) and set(raw.maps) == {"forward", "reverse", "mean"}
     assert np.allclose(raw.maps["reverse"], 23 / 255) and raw.receipt["planes"] == list(range(8, 24))
     maps = adapter.to_maps(raw, prepared, profile)

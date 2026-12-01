@@ -129,9 +129,9 @@ runs the same checks as `ink-sdk doctor`.
 | `ink_9um@rectina-m4` | 9.362 ± 0.75 µm | 17 | 2D | Rectina m4; VILLA; both directions; standard lane, not the card's 7-start reader |
 | `v8in@ink-8um-v8in` | 8.64 ± 0.75 µm | 24 | 2D | v8-in (PHerc. 1447 first letters); both directions |
 | `v8in@pherc0306b-ahn-s0` / `-s1` / `-s2` | 8.64 ± 0.75 µm | 24 | 2D | A-hn seeds (PHerc. 0306B claim); both directions |
-| `studio@softloss-20261023` | 9.362 ± 0.75 µm | 16 | 2D | Studio (PHerc. 0211 submission model); both directions; stride 64 + Hann; GitHub release |
+| `studio@softloss-20261023` | 9.362 ± 0.75 µm | 16 | 2D | Studio (PHerc. 0211 submission model); both directions; stride 32 + Hann; GitHub release |
 | `ink_9um@jeff-0846a-sub8` | 9.362 ± 0.75 µm | 17 | 2D | jeff's PHerc. 0846A Submission 8: Reader V3 fine-tune (0846A weighted 4x); VILLA; both directions |
-| `studio@jeff-0846a-sub8` | 9.362 ± 0.75 µm | 16 | 2D | jeff's 0846A Submission 8: Studio fine-tune on the forward depth order; stride 64 + Hann; his claim map is `combine --mode product` with the reader |
+| `studio@jeff-0846a-sub8` | 9.362 ± 0.75 µm | 16 | 2D | jeff's 0846A Submission 8: Studio fine-tune on the forward depth order; stride 32 + Hann; his claim map is `combine --mode product` with the reader |
 | `v8in@jeff-0846a-sub8` | 8.64 ± 0.75 µm | 24 | 2D | jeff's 0846A Submission 8: v8-in fine-tune; needs the v8-in code like A-hn |
 
 `ink-sdk models` lists them; `ink-sdk models --json` also shows checkpoint paths and SHA-256 values.
@@ -158,8 +158,10 @@ Studio ([priyankaranke/vesuvius-studio-multiscroll-cpt](https://github.com/priya
 code MIT, weights CC BY-NC 4.0, Priyank Aranke) is a 223M-parameter 3D residual U-Net on 16 planes, trained on
 PHerc0814/0841/0009B and continued on twelve other scroll groups; the soft-loss checkpoint is the model of his
 PHerc. 0211 First Letters submission. The profile runs upstream's own `model.py` and `inference.py` (vendored
-unchanged) on the central 16 planes, with the submission tiling: stride 64 and Hann blending. Upstream's library
-default (stride 96, no blending) leaves a visible tile grid. The primary map is `reverse`, the planes deepest first,
+unchanged) on the central 16 planes, with stride 32 and Hann blending. Upstream's library default (stride 96, no
+blending) leaves a visible tile grid, and the submission tiling (stride 64, Hann) a fainter 64 px one; stride 32 costs
+4x the windows of stride 64. A copy of the profile with `stride = 64` reproduces the submission tiling.
+The primary map is `reverse`, the planes deepest first,
 which is upstream's order for a `vc_render_tifxyz` render. `ink-sdk fetch --profile studio@softloss-20261023`
 downloads the 893 MB weights from the release; inference needs `torch` and `safetensors` (`ink-sdk[studio]`).
 
