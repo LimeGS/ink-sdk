@@ -292,6 +292,29 @@ ink-sdk infer \
 
 A 2.4 µm source is pooled 4× to 9.6 µm automatically.
 
+### Reader V3: ROI in parent-surface coordinates
+
+Use `--villa-parent-roi` with `--roi Y0,Y1,X0,X1` to request an ROI while keeping
+VILLA's tile grid and surrounding context on the parent canvas. Coordinates are
+zero-based, half-open pixels at the native surface resolution.
+
+```bash
+ink-sdk infer --profile ink_9um@reader-v3 \
+  --surface-volume ./data/parent.zarr --pixel-um 9.366 \
+  --villa ./villa --roi 1747,2771,2515,3539 --villa-parent-roi \
+  --out ./runs/reader-v3-roi
+```
+
+By enabling the option, you declare that `--surface-volume` is the **complete,
+native-resolution parent surface**, as a Zarr group with a uint8 ZYX array at
+level `0`. The SDK can reject inputs marked as cropped or SDK-prepared. A Zarr
+without crop metadata can still contain a crop, so completeness is the caller's
+responsibility. This option requires a VILLA revision with flat `--roi` and its
+ROI sidecars ([VILLA #2169](https://github.com/ScrollPrize/villa/pull/2169)).
+The SDK checks the returned parent size, ROI bounds, and TIFF dimensions before
+publishing maps. Without the option, full-surface inference and the SDK's
+pre-cropped ROI mode work as before.
+
 ### canonical 2 µm
 
 ```bash

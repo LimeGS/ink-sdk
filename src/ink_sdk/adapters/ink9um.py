@@ -6,6 +6,7 @@ window here would be a second copy of facts the checkpoint already carries.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -152,6 +153,44 @@ def _read_map(path: Path) -> np.ndarray:
     raise InkSDKError(f"upstream map has unsupported dtype {array.dtype}: {path}")
 
 
+def _supports_roi(python_path: Path, module: str) -> bool:
+    source = python_path / (module.replace(".", "/") + ".py")
+    try:
+        return '"--roi"' in source.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def _roi_sidecar(output: Path) -> Path:
+    return output.with_suffix(output.suffix + ".roi.json")
+
+
+def _check_roi_sidecar(
+    output: Path, prepared: PreparedInput, parent: Path, direction: str
+) -> None:
+    sidecar = _roi_sidecar(output)
+    try:
+        metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise InkSDKError(f"VILLA did not write a readable ROI sidecar for {output.name}: {sidecar}") from exc
+    if not isinstance(metadata, dict):
+        raise InkSDKError(f"VILLA ROI sidecar must be a JSON object: {sidecar}")
+
+    expected = {
+        "parent_shape_yx": prepared.receipt["parent_shape_zyx"][1:],
+        "roi_row_start_stop_col_start_stop": list(prepared.roi),
+        "direction": direction,
+    }
+    for key, value in expected.items():
+        if metadata.get(key) != value:
+            raise InkSDKError(f"VILLA ROI sidecar {key}={metadata.get(key)!r} != expected {value!r}: {sidecar}")
+    source = metadata.get("input")
+    if not isinstance(source, str) or Path(source).resolve() != parent.resolve():
+        raise InkSDKError(f"VILLA ROI sidecar names a different parent Zarr: {sidecar}")
+    if metadata.get("parent_grid_retained") is not True:
+        raise InkSDKError(f"VILLA ROI sidecar does not confirm parent grid alignment: {sidecar}")
+
+
 class Ink9umAdapter(BaseAdapter):
     name = "ink9um"
 
@@ -160,7 +199,9 @@ class Ink9umAdapter(BaseAdapter):
     ) -> list[Issue]:
         issues: list[Issue] = []
         try:
-            _villa_python_path(ctx or RunContext())
+            _, python_path, module = _villa_entry(ctx or RunContext())
+            if ctx is not None and ctx.villa_parent_roi and not _supports_roi(python_path, module):
+                issues.append(Issue("error", "villa-roi", "VILLA parent ROI requires the VILLA --roi CLI"))
         except MissingDependencyError as exc:
             issues.append(Issue("error", "missing-villa", str(exc)))
         try:
@@ -209,6 +250,11 @@ class Ink9umAdapter(BaseAdapter):
             or (input_path / "zarr.json").is_file()
             or (input_path / "0" / "zarr.json").is_file()
         )
+        if ctx.villa_parent_roi and (
+            not is_zarr or prepared.roi is None or prepared.path != prepared.source
+            or not prepared.receipt.get("villa_parent_roi") or not _supports_roi(python_path, module)
+        ):
+            raise InkSDKError("VILLA parent ROI requires the original Zarr and a VILLA --roi CLI")
         if not is_zarr:
             # Upstream reads OME-Zarr only; npy/TIFF inputs must be materialised.
             input_path = work / "prepared.zarr"
@@ -224,6 +270,9 @@ class Ink9umAdapter(BaseAdapter):
         reverse_output = work / "ink_reverse.tif"
         if reverse_output.exists():
             reverse_output.unlink()
+        if ctx.villa_parent_roi:
+            for path in (output, reverse_output):
+                _roi_sidecar(path).unlink(missing_ok=True)
 
         interpreter = model_python(ctx)
         amp = str(ctx.amp or profile.execution.amp)
@@ -248,6 +297,8 @@ class Ink9umAdapter(BaseAdapter):
             upstream_amp,
             "--no-compile",
         ]
+        if ctx.villa_parent_roi:
+            command += ["--roi", *map(str, prepared.roi)]
         device_args, device_env = _device_args(python_path, module, ctx.device, ctx.say)
         command += device_args
         command += _loader_args(python_path, module)
@@ -274,6 +325,8 @@ class Ink9umAdapter(BaseAdapter):
         maps: dict[str, np.ndarray] = {}
         expected_shape = prepared.array.shape[1:]
         if profile.execution.direction in {"forward", "both"}:
+            if ctx.villa_parent_roi:
+                _check_roi_sidecar(output, prepared, input_path, "forward")
             forward = _read_map(output)
             if forward.shape != expected_shape:
                 raise InkSDKError(f"forward map {forward.shape} != prepared {expected_shape}")
@@ -281,13 +334,18 @@ class Ink9umAdapter(BaseAdapter):
         if profile.execution.direction == "both":
             if not reverse_output.is_file():
                 raise InkSDKError("direction=both produced no ink_reverse.tif")
+            if ctx.villa_parent_roi:
+                _check_roi_sidecar(reverse_output, prepared, input_path, "reverse")
             reverse = _read_map(reverse_output)
             if reverse.shape != expected_shape:
                 raise InkSDKError(f"reverse map {reverse.shape} != prepared {expected_shape}")
             maps["reverse"] = reverse
             maps["mean"] = (maps["forward"] + maps["reverse"]) / 2.0
         elif profile.execution.direction == "reverse":
-            reverse = _read_map(reverse_output if reverse_output.is_file() else output)
+            reverse_path = reverse_output if reverse_output.is_file() else output
+            if ctx.villa_parent_roi:
+                _check_roi_sidecar(reverse_path, prepared, input_path, "reverse")
+            reverse = _read_map(reverse_path)
             if reverse.shape != expected_shape:
                 raise InkSDKError(f"reverse map {reverse.shape} != prepared {expected_shape}")
             maps["reverse"] = reverse
