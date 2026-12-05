@@ -65,6 +65,7 @@ def _ctx(
     no_render_cache: bool,
     orient_report: Optional[dict] = None,
     batch: Optional[int] = None,
+    villa_parent_roi: bool = False,
 ) -> RunContext:
     return RunContext(
         device=device,
@@ -84,6 +85,7 @@ def _ctx(
         amp=amp,
         batch=batch,
         roi=roi,
+        villa_parent_roi=villa_parent_roi,
         normal=normal,
         umbilicus=umbilicus,
         primary=primary,
@@ -394,6 +396,10 @@ def infer(
     force_render: bool = typer.Option(False, "--render"),
     roi: Optional[str] = typer.Option(None, "--roi", help="y0,y1,x0,x1 half-open at output scale."),
     resample_from_um: Optional[float] = typer.Option(None, "--resample-from-um"),
+    villa_parent_roi: bool = typer.Option(
+        False, "--villa-parent-roi",
+        help="Reader V3: declare --surface-volume a complete native parent Zarr and pass --roi to VILLA.",
+    ),
     amp: Optional[str] = typer.Option(None, "--amp", help="Override bf16/fp16/default/fp32."),
     batch: Optional[int] = typer.Option(
         None, "--batch", min=1,
@@ -435,6 +441,7 @@ def infer(
         no_render_cache=no_render_cache,
         orient_report=json.loads(orient_report.read_text(encoding="utf-8")) if orient_report else None,
         batch=batch,
+        villa_parent_roi=villa_parent_roi,
     )
     sdk = _build_sdk(renderer, models_dir, cache_dir, device, villa)
     segment = _build_segment(

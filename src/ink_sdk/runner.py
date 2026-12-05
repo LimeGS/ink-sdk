@@ -129,6 +129,11 @@ def infer(
 ) -> InkResult:
     """Run one inference and publish the maps and receipt."""
     started = time.time()
+    if ctx.villa_parent_roi and (
+        ctx.roi is None or segment.surface_volume is None
+        or profile.id != "ink_9um@reader-v3" or profile.adapter != "ink9um"
+    ):
+        raise ValidationError("VILLA parent ROI requires Reader V3, --roi and a complete --surface-volume")
     work = _workdir(ctx)
     ctx = dataclasses.replace(ctx, workdir=work)
     if ctx.dry_run:
@@ -173,6 +178,7 @@ def infer(
         cache_dir=ctx.cache_dir,
         resample_from_um=ctx.resample_from_um,
         roi=ctx.roi,
+        villa_parent_roi=ctx.villa_parent_roi,
     )
     raw = adapter_impl.run(prepared, profile, ctx)
     maps = adapter_impl.to_maps(raw, prepared, profile)

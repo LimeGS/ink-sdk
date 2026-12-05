@@ -83,6 +83,7 @@ class RunContext:
     umbilicus: Path | None = None
     primary: str | None = None
     orient_report: dict[str, Any] | None = None  # from `ink-sdk orient`; used only when primary is None
+    villa_parent_roi: bool = False
 
     def say(self, message: str) -> None:
         if self.progress is not None:
