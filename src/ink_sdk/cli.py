@@ -571,5 +571,60 @@ def battery_cmd(
         raise typer.Exit(2)
 
 
+@app.command("ink3d-check")
+def ink3d_check(
+    regions: Optional[Path] = typer.Option(
+        None, "--regions", help="Training-region list (JSON or CSV): scroll, volume_id, segment, z_range or bbox_xyz "
+                                "or tifxyz_meta, level."),
+    profile: Optional[list[str]] = typer.Option(None, "--profile", "-p", help="Repeatable: check a profile's lineage."),
+    all_profiles: bool = typer.Option(False, "--all-profiles", help="Check every built-in profile."),
+    catalog: Optional[Path] = typer.Option(
+        None, "--catalog", help="Local copy of the open-data metadata(.min).json, for volume registrations."),
+    strict: bool = typer.Option(False, "--strict", help="Also exit 1 when a region or profile is unknown."),
+    json_output: bool = typer.Option(False, "--json"),
+) -> None:
+    """3D Ink Detection Prize: flag training regions or models that touch the reserved highest-z third.
+
+    Metadata only. Exit 1 on an overlap (and on unknown with --strict), 2 on bad input.
+    Rules: https://scrollprize.org/prizes (3D Ink Detection Prize).
+    """
+    from . import ink3d_eligibility as ink3d
+
+    if not (regions or profile or all_profiles):
+        typer.echo("error: pass --regions, --profile or --all-profiles", err=True)
+        raise typer.Exit(2)
+    try:
+        cat = ink3d.load_catalog(catalog) if catalog else None
+        report: dict = {"rules": ink3d.RULES_URL, "limits": ink3d.LIMITS}
+        statuses = []
+        if regions:
+            checked = ink3d.check_regions(ink3d.read_regions(regions), cat)
+            report["regions"] = checked
+            statuses.append(checked["status"])
+        ids = [p.id for p in list_profiles()] if all_profiles else []
+        ids += [get_profile(p).id for p in profile or [] if p not in ids]
+        if ids:
+            results = [ink3d.check_profile(pid, catalog=cat) for pid in ids]
+            report["profiles"] = results
+            statuses += [r["status"] for r in results]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(2)
+    if json_output:
+        typer.echo(json.dumps(jsonable(report), indent=2, sort_keys=True))
+    else:
+        for v in (report.get("regions") or {}).get("regions", []):
+            r = v["region"]
+            name = r.get("segment") or r.get("volume_id") or ""
+            typer.echo(f"{v['flag']:<26} {r.get('scroll', '?'):<11} {name:<28} {v['note']}")
+        for r in report.get("profiles", []):
+            typer.echo(f"{r['flag']:<26} {r['profile_id']:<40} {r.get('note') or ''}")
+            for m in r["models"]:
+                typer.echo(f"    {m['flag']:<22} {m['role']:<34} {m['model']}: {m.get('note') or ''}")
+        typer.echo(f"rules: {ink3d.RULES_URL} (3D Ink Detection Prize); metadata only, see the limits with --json")
+    if True in statuses or (strict and None in statuses):
+        raise typer.Exit(1)
+
+
 if __name__ == "__main__":
     app()
