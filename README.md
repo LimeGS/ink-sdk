@@ -240,8 +240,11 @@ source). The built-in table documents `ink_9um@scrollprize-seed42-step75000`,
 `ink_9um@scrollprize-seed43-step75000`, `ink_9um@dense-native-step016000` and `v8in@ink-8um-v8in`, from
 jo-tud's tables on [villa PR #2349](https://github.com/ScrollPrize/villa/pull/2349) and
 [ink-sdk #17](https://github.com/LimeGS/ink-sdk/issues/17), and records the lineage of TRACE v3B
-(fine-tuned from ink_9um seed 42) and the A-hn seeds (fine-tuned from v8-in). Other profiles are
-`unknown`. Scroll and segment names are resolved once from the original input (surface volume, mesh,
+(fine-tuned from ink_9um seed 42) and the A-hn seeds (fine-tuned from v8-in). It also records, from their
+model cards, Reader v2/V3/V4, Argus V2/V3 (fine-tuned from Reader V3; PHerc0841 and PHerc1447 stated as never
+used), Rectina m4, Studio (PHerc0211 stated as excluded) and jeff's PHerc. 0846A models (fine-tuned from Reader
+V3, A-hn and Studio). Hecate, canonical 2 µm and TimeSformer are not in the table, so they are `unknown`.
+Scroll and segment names are resolved once from the original input (surface volume, mesh,
 CT), reading every path component, parent folders included: a folder such as `.../w043_tests/` can
 set the public w-number and yield in-sample or unknown. When the path also has a 14-digit segment
 id, a parent folder does not produce a false held-out (a conflicting w-number is ambiguous, hence
