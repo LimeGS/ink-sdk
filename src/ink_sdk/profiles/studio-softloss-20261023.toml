@@ -35,6 +35,7 @@ tile = 128
 overlap = 0.5
 # 64 + Hann is the tiling of the 0211 submission and of upstream's infer.sh. Upstream's library default (96, no
 # blend) writes each 96 px tile edge to edge and leaves a visible tile grid on the map.
+# studio@softloss-20261023-s32 is the same profile with stride 32, which also removes the fainter 64 px grid of this tiling.
 stride = 64
 
 [execution]

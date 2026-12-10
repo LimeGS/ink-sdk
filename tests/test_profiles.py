@@ -29,8 +29,10 @@ def test_builtin_profiles_are_exact():
         "v8in@pherc0306b-ahn-s2",
         "ink_9um@rectina-m4",
         "studio@softloss-20261023",
+        "studio@softloss-20261023-s32",
         "ink_9um@jeff-0846a-sub8",
         "studio@jeff-0846a-sub8",
+        "studio@jeff-0846a-sub8-s32",
         "v8in@jeff-0846a-sub8",
         "ink_9um@argus-v2",
         "ink_9um@argus-v3",
@@ -54,6 +56,12 @@ def test_builtin_profiles_are_exact():
     assert studio.adapter == "studio" and studio.input.depth == 16 and studio.input.stride == 64
     assert studio.checkpoint.sha256.startswith("96b32628") and studio.checkpoint.url.startswith("https://github.com/")
     assert studio.output.primary == "reverse" and studio.execution.blend == "hann"
+    for base in ("studio@softloss-20261023", "studio@jeff-0846a-sub8"):
+        s64, s32 = get_profile(base).model_dump(), get_profile(base + "-s32").model_dump()
+        assert s64["input"]["stride"] == 64 and s32["input"]["stride"] == 32
+        for p in (s64, s32):
+            del p["id"], p["input"]["stride"], p["input"]["overlap"]
+        assert s32 == s64
 
 
 def test_profile_can_be_loaded_from_a_path(tmp_path):

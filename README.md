@@ -130,8 +130,10 @@ runs the same checks as `ink-sdk doctor`.
 | `v8in@ink-8um-v8in` | 8.64 ± 0.75 µm | 24 | 2D | v8-in (PHerc. 1447 first letters); both directions |
 | `v8in@pherc0306b-ahn-s0` / `-s1` / `-s2` | 8.64 ± 0.75 µm | 24 | 2D | A-hn seeds (PHerc. 0306B claim); both directions |
 | `studio@softloss-20261023` | 9.362 ± 0.75 µm | 16 | 2D | Studio (PHerc. 0211 submission model); both directions; stride 64 + Hann; GitHub release |
+| `studio@softloss-20261023-s32` | 9.362 ± 0.75 µm | 16 | 2D | the same with stride 32: no 64 px grid, 4x the windows |
 | `ink_9um@jeff-0846a-sub8` | 9.362 ± 0.75 µm | 17 | 2D | jeff's PHerc. 0846A Submission 8: Reader V3 fine-tune (0846A weighted 4x); VILLA; both directions |
 | `studio@jeff-0846a-sub8` | 9.362 ± 0.75 µm | 16 | 2D | jeff's 0846A Submission 8: Studio fine-tune on the forward depth order; stride 64 + Hann; his claim map is `combine --mode product` with the reader |
+| `studio@jeff-0846a-sub8-s32` | 9.362 ± 0.75 µm | 16 | 2D | the same with stride 32: no 64 px grid, 4x the windows |
 | `v8in@jeff-0846a-sub8` | 8.64 ± 0.75 µm | 24 | 2D | jeff's 0846A Submission 8: v8-in fine-tune; needs the v8-in code like A-hn |
 
 `ink-sdk models` lists them; `ink-sdk models --json` also shows checkpoint paths and SHA-256 values.
@@ -159,9 +161,11 @@ code MIT, weights CC BY-NC 4.0, Priyank Aranke) is a 223M-parameter 3D residual 
 PHerc0814/0841/0009B and continued on twelve other scroll groups; the soft-loss checkpoint is the model of his
 PHerc. 0211 First Letters submission. The profile runs upstream's own `model.py` and `inference.py` (vendored
 unchanged) on the central 16 planes, with the submission tiling: stride 64 and Hann blending. Upstream's library
-default (stride 96, no blending) leaves a visible tile grid. The primary map is `reverse`, the planes deepest first,
-which is upstream's order for a `vc_render_tifxyz` render. `ink-sdk fetch --profile studio@softloss-20261023`
-downloads the 893 MB weights from the release; inference needs `torch` and `safetensors` (`ink-sdk[studio]`).
+default (stride 96, no blending) leaves a visible tile grid, and stride 64 a fainter 64 px one; the `-s32` profiles
+(`studio@softloss-20261023-s32`, `studio@jeff-0846a-sub8-s32`) use stride 32, which removes it for 4x the windows.
+The primary map is `reverse`, the planes deepest first, which is upstream's order for a `vc_render_tifxyz` render.
+`ink-sdk fetch --profile studio@softloss-20261023` downloads the 893 MB weights from the release; inference needs
+`torch` and `safetensors` (`ink-sdk[studio]`).
 
 jeff's PHerc. 0846A Submission 8 models (Discord `jeffchen`; released by him under MIT, with studio and v8in keeping their bases' CC BY-NC 4.0) are fine-tunes of three models above: Reader V3 (1000 steps on ten native 9.36 µm scrolls, PHerc. 0846A weighted 4x), Studio and v8-in. They are hosted with his permission at [pscamillo/jeff-0846a-submission-8](https://huggingface.co/pscamillo/jeff-0846a-submission-8), whose card links his original upload. His Studio was fine-tuned on the forward depth order, so `studio@jeff-0846a-sub8` reads `forward`, unlike upstream Studio. His claim map is the product of the studio and reader runs; on a PHercParis4 crop (2.4 µm surface volume pooled 4x) both read Greek and the product is the cleanest:
 
@@ -399,9 +403,9 @@ FP32/Hann only; TTA, mixed precision and 3D output are rejected. The physical pi
 <summary><b>Battery and ensemble</b> — every profile × depth on one segment, and a z-score ensemble</summary>
 
 `ink-sdk battery` takes one thick surface volume and runs every compatible profile at several depth centres
-(`--centres`, in layers from the middle) and widths (`--steps`). Each cell is a normal `infer`, with the same
-scale checks, liveness gate and receipt. It writes mosaics, a stability map and `index.html`, and does not pick
-a best cell.
+(`--centres`, in layers from the middle) and widths (`--steps`). The `-s32` profiles run only when named with
+`--profile` (`-p`). Each cell is a normal `infer`, with the same scale checks, liveness gate and receipt. It
+writes mosaics, a stability map and `index.html`, and does not pick a best cell.
 
 ```bash
 ink-sdk battery \

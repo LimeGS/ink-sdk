@@ -520,7 +520,8 @@ def battery_cmd(
     surface_volume: Path = typer.Option(..., "--surface-volume", help="Thick uint8 ZYX surface volume, rendered once."),
     voxel_um: float = typer.Option(..., "--voxel-um", help="Pixel size of the surface volume."),
     out: Path = typer.Option(Path("battery"), "--out", "-o"),
-    profile: Optional[list[str]] = typer.Option(None, "--profile", "-p", help="Repeatable; default: every profile."),
+    profile: Optional[list[str]] = typer.Option(
+        None, "--profile", "-p", help="Repeatable; default: every profile except the -s32 ones."),
     centres: str = typer.Option("-8,-4,0,4,8", "--centres", help="Window centres, in layers from the middle."),
     steps: str = typer.Option("1,2", "--steps", help="Layers between consecutive model inputs (depth width)."),
     thresholds: str = typer.Option("0.5,0.7", "--thresholds"),
@@ -546,7 +547,7 @@ def battery_cmd(
     segment: Optional[str] = typer.Option(None, "--segment", help="Segment id, folder or w-number for the training-overlap flag."),
 ) -> None:
     """Every profile x depth centre x depth width on one segment: maps, overlays, a mosaic, a stability map."""
-    from .battery import run_battery
+    from .battery import default_profiles, run_battery
 
     cache_dir = cache_dir or Path(os.environ.get("INK_SDK_CACHE", Path.home() / ".cache" / "ink-sdk"))
     ctx = _ctx(
@@ -557,7 +558,7 @@ def battery_cmd(
         scroll=scroll, segment=segment,
     )
     sdk = _build_sdk(None, models_dir, cache_dir, device, villa)
-    selected = [get_profile(item) for item in profile] if profile else list_profiles()
+    selected = [get_profile(item) for item in profile] if profile else default_profiles(list_profiles())
     report = _guard(lambda: run_battery(
         sdk, surface_volume, voxel_um, selected, out, ctx, centres=_int_list(centres), steps=_int_list(steps),
         thresholds=_float_list(thresholds), resample_from_um=resample_from_um, thumb_px=thumb_px,

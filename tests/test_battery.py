@@ -31,10 +31,31 @@ def test_plan_without_resample_runs_only_native_8_64_profiles():
     # (TRACE v3B is pinned at 9.362 +- 0.1 um, as its authors advise).
     native = {"ink_9um@reader-v3", "ink_9um@reader-v4", "ink_9um@dense-native-step016000", "ink_9um@rectina-m4", "v8in@ink-8um-v8in",
               "v8in@pherc0306b-ahn-s0", "v8in@pherc0306b-ahn-s1", "v8in@pherc0306b-ahn-s2",
-              "studio@softloss-20261023", "ink_9um@argus-v2", "ink_9um@argus-v3",
-              "ink_9um@jeff-0846a-sub8", "studio@jeff-0846a-sub8", "v8in@jeff-0846a-sub8"}
+              "studio@softloss-20261023", "studio@softloss-20261023-s32", "ink_9um@argus-v2", "ink_9um@argus-v3",
+              "ink_9um@jeff-0846a-sub8", "studio@jeff-0846a-sub8", "studio@jeff-0846a-sub8-s32", "v8in@jeff-0846a-sub8"}
     assert {c.profile_id for c in cells} == native
     assert len(skipped) == len(list_profiles()) - len(native)
+
+
+def test_default_battery_leaves_out_the_s32_variants(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    import ink_sdk.battery as battery
+    from ink_sdk.cli import app
+
+    ids = {p.id for p in battery.default_profiles(list_profiles())}
+    assert {"studio@softloss-20261023", "studio@jeff-0846a-sub8"} <= ids
+    assert not any(i.endswith("-s32") for i in ids) and len(ids) == len(list_profiles()) - 2
+
+    seen = []
+    monkeypatch.setattr(battery, "run_battery", lambda sdk, sv, um, profiles, *a, **k: seen.append(profiles) or {})
+    volume = tmp_path / "sv.npy"
+    np.save(volume, np.full((28, 32, 32), 100, dtype=np.uint8))
+    base = ["battery", "--surface-volume", str(volume), "--voxel-um", "9.366", "--out", str(tmp_path / "out")]
+    assert CliRunner().invoke(app, base).exit_code == 0
+    assert CliRunner().invoke(app, base + ["-p", "studio@softloss-20261023-s32"]).exit_code == 0
+    assert {p.id for p in seen[0]} == ids
+    assert [p.id for p in seen[1]] == ["studio@softloss-20261023-s32"]
 
 
 def test_timesformer_battery_skips_steps_that_change_depth_spacing():
