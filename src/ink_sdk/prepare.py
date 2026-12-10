@@ -13,9 +13,10 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import zarr
 
 from .contracts import PreparedInput, ScalePlan
-from .errors import IncompatibleScaleError
+from .errors import IncompatibleScaleError, ValidationError
 from .io import open_volume_array, validate_uint8_zyx, write_zarr
 from .profiles import ModelProfile
 
@@ -181,12 +182,42 @@ def prepare_input(
     cache_dir: Path | None = None,
     resample_from_um: float | None = None,
     roi: tuple[int, int, int, int] | None = None,
+    villa_parent_roi: bool = False,
 ) -> PreparedInput:
     """Load, scale and optionally crop an input at model resolution."""
     source = Path(source)
     plan = plan_scale(source_um, profile, resample_from_um=resample_from_um)
     output_um = plan.output_pixel_um
     cache_dir = Path(cache_dir) if cache_dir is not None else None
+
+    if villa_parent_roi:
+        if plan.mode != "native" or resample_from_um is not None or roi is None or not source.is_dir():
+            raise ValidationError("VILLA parent ROI requires a complete native-scale Zarr and an ROI")
+        try:
+            group = zarr.open_group(str(source), mode="r")
+            parent = group["0"]
+        except (KeyError, OSError, ValueError) as exc:
+            raise ValidationError("VILLA parent ROI requires a readable level-0 Zarr group") from exc
+        if not isinstance(parent, zarr.Array):
+            raise ValidationError("VILLA parent ROI requires a level-0 Zarr array")
+        validate_uint8_zyx(parent)
+        if parent.shape[0] >= min(parent.shape[1:]):
+            raise ValidationError("VILLA parent ROI requires a ZYX volume with depth as the smallest axis")
+        for attrs in (group.attrs, parent.attrs):
+            if (
+                "ink_sdk_render" in attrs or "ink_sdk_scale_plan" in attrs
+                or attrs.get("roi") is not None
+                or attrs.get("origin_px", [0, 0]) not in ([0, 0], (0, 0))
+            ):
+                raise ValidationError("VILLA parent ROI cannot use a known cropped or SDK-prepared volume")
+        roi_shape(roi, parent.shape[1:])
+        y0, y1, x0, x1 = roi
+        volume = np.asarray(parent[:, y0:y1, x0:x1])
+        return PreparedInput(
+            path=source, array=volume, pixel_um=(output_um,) * 3, source=source,
+            scale_plan=plan, roi=roi, origin_px=(x0, y0), valid=volume.any(axis=0),
+            receipt={"source": str(source), "villa_parent_roi": True, "parent_shape_zyx": list(parent.shape)},
+        )
 
     # Native, uncropped input is already exactly what the adapter reads.
     if plan.mode == "native" and roi is None:

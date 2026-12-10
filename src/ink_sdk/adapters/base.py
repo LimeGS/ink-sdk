@@ -79,6 +79,7 @@ class BaseAdapter:
             cache_dir=ctx.cache_dir,
             resample_from_um=ctx.resample_from_um,
             roi=ctx.roi,
+            villa_parent_roi=ctx.villa_parent_roi,
         )
 
     def run(

@@ -88,6 +88,7 @@ class RunContext:
     # training-overlap identifiers already resolved from the original input (set by the battery,
     # so its cells do not re-read the paths of its temporary windows)
     overlap_input: dict[str, Any] | None = None
+    villa_parent_roi: bool = False
 
     def say(self, message: str) -> None:
         if self.progress is not None:
