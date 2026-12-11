@@ -183,6 +183,17 @@ def source_scale_issue(segment: Segment, profile: ModelProfile, ctx: RunContext 
     return None
 
 
+def direction_mean(forward: np.ndarray, reverse: np.ndarray) -> np.ndarray:
+    """Mean of the forward and reverse maps, with one full-size allocation.
+
+    ``(forward + reverse) / 2.0`` holds a temporary sum and the result at the same
+    time, so the peak is four maps instead of three. The values are the same.
+    """
+    mean = forward + reverse
+    mean /= 2.0
+    return mean
+
+
 def stats(array: np.ndarray) -> dict:
     finite = np.asarray(array)[np.isfinite(array)]
     if not finite.size:

@@ -18,7 +18,7 @@ from ..errors import (
     ValidationError,
 )
 from ..profiles import ModelProfile
-from .base import BaseAdapter, batch_size, resolve_device, source_scale_issue, stats
+from .base import BaseAdapter, batch_size, direction_mean, resolve_device, source_scale_issue, stats
 from .canonical2um import grid
 
 VARIANTS = {
@@ -227,7 +227,7 @@ class TimeSformerAdapter(BaseAdapter):
                 elif not np.array_equal(coverage, observed[:height, :width]):
                     raise InkSDKError("TimeSformer directions have different support")
         if len(orders) == 2:
-            maps["mean"] = (maps["forward"] + maps["reverse"]) / 2
+            maps["mean"] = direction_mean(maps["forward"], maps["reverse"])
         return RawOutput(maps=maps, valid=coverage,
             quantisation={"source_dtype": "float32", "levels": None, "scale": 1., "display_rescale": False},
             receipt={"adapter": self.name, "checkpoint": str(checkpoint), "architecture": _model_config(profile),

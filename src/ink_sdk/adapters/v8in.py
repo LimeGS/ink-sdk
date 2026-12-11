@@ -25,6 +25,7 @@ from ..profiles import ModelProfile
 from .base import (
     BaseAdapter,
     batch_size,
+    direction_mean,
     model_python,
     resolve_device,
     source_scale_issue,
@@ -154,12 +155,12 @@ class V8inAdapter(BaseAdapter):
                                   f"{(done.stderr or done.stdout)[-3000:]}")
             if not out.is_file():
                 raise InkSDKError(f"predict.py reported success but wrote no map: {out}")
-            arr = np.load(out).astype(np.float32)
+            arr = np.load(out).astype(np.float32, copy=False)
             if arr.shape != tuple(prepared.array.shape[1:]):
                 raise InkSDKError(f"{direction} map {arr.shape} != prepared {prepared.array.shape[1:]}")
             maps[direction] = arr
         if len(maps) == 2:
-            maps["mean"] = (maps["forward"] + maps["reverse"]) / 2.0
+            maps["mean"] = direction_mean(maps["forward"], maps["reverse"])
         return RawOutput(
             maps=maps,
             valid=prepared.valid if prepared.valid is not None else np.ones_like(next(iter(maps.values())), dtype=bool),
