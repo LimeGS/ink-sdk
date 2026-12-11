@@ -360,6 +360,8 @@ class VcRenderTifxyzRenderer:
             "binary_sha256": binary_hash,
             "mesh": mesh_hashes,
             "ct_zarray": ct["zarray_sha256"],
+            "ct_path": str(Path(ct["path"]).resolve()),
+            "ct_pixel_um": pixel_um,
             "scale": spec.scale,
             "num_slices": num_slices,
             "slice_step": spec.slice_step,
