@@ -51,8 +51,12 @@ def _fake_renderer(tmp_path: Path) -> Path:
     return path
 
 
-def test_render_command_and_cache(tmp_path, mesh, ct, monkeypatch):
+@pytest.mark.parametrize("relative", [False, True])
+def test_render_command_and_cache(tmp_path, mesh, ct, monkeypatch, relative):
     binary = _fake_renderer(tmp_path)
+    if relative:
+        monkeypatch.chdir(tmp_path)
+        binary = Path(binary.name)
     log = tmp_path / "argv.log"
     monkeypatch.setenv("FAKE_RENDER_LOG", str(log))
     profile = get_profile("ink_9um@scrollprize-seed43-step75000")
