@@ -14,7 +14,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -244,17 +243,6 @@ def _read_render(stage: Path) -> np.ndarray:
     if not array.any():
         raise RenderError("render is entirely zero; refusing to publish an empty surface volume")
     return array
-
-
-def _publish(path: Path, array: np.ndarray, attrs: dict[str, Any], overwrite: bool) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        if not overwrite:
-            raise RenderError(f"refusing to overwrite existing render: {path}")
-        shutil.rmtree(path)
-    tmp = path.parent / f".{path.name}.tmp-{os.getpid()}-{int(time.time() * 1000)}"
-    write_zarr(tmp, array, attrs=attrs, overwrite=True)
-    os.replace(tmp, path)
 
 
 class VcRenderTifxyzRenderer:
@@ -510,8 +498,22 @@ class VcRenderTifxyzRenderer:
                 "pixel_um": out_px,
                 "ink_sdk_render": receipt,
             }
-            _publish(cache_dir, array, attrs, overwrite=True)
-            write_json(receipt_path, receipt)
+            # Write the zarr and its receipt in the staging directory, then make
+            # both visible with one rename, so a cache entry is never seen
+            # without its receipt and concurrent renders never delete each other.
+            published = Path(tmp) / "published.zarr"
+            write_zarr(published, array, attrs=attrs)
+            write_json(published / receipt_path.name, receipt)
+            if cache_dir.exists() and not receipt_path.is_file():
+                # Incomplete entry (older versions wrote the receipt last): replace it.
+                shutil.rmtree(cache_dir)
+            try:
+                os.replace(published, cache_dir)
+            except OSError:
+                if not receipt_path.is_file():
+                    raise
+                # Another process published this key first: use its entry.
+                return self.render(segment, spec, profile, ctx)
         return RenderedVolume(
             path=cache_dir,
             shape_zyx=tuple(int(v) for v in array.shape),
