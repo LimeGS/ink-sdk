@@ -56,7 +56,22 @@ def _workdir(ctx: RunContext) -> Path:
     return Path(ctx.workdir) if ctx.workdir is not None else Path(tempfile.mkdtemp(prefix="ink-sdk-"))
 
 
-def _prepare_out(out_dir: Path, overwrite: bool) -> Path:
+def _run_paths(segment: Segment, ctx: RunContext) -> dict[str, Path | None]:
+    """Paths a run reads or writes outside its output directory; --overwrite never deletes them."""
+    return {
+        "surface volume": segment.surface_volume,
+        "surface mesh": segment.surface_mesh,
+        "CT": segment.ct,
+        "umbilicus": ctx.umbilicus,
+        "models directory": _models_dir(ctx),
+        "cache directory": ctx.cache_dir,
+        "render cache": ctx.render_cache,
+        "work directory": ctx.workdir,
+        "VILLA checkout": ctx.villa,
+    }
+
+
+def _prepare_out(out_dir: Path, overwrite: bool, keep: dict[str, Path | None] | None = None) -> Path:
     out_dir = Path(out_dir)
     if out_dir.exists() and not out_dir.is_dir():
         raise ValidationError(f"output path is not a directory: {out_dir}")
@@ -74,6 +89,14 @@ def _prepare_out(out_dir: Path, overwrite: bool) -> Path:
     if populated and protected:
         raise ValidationError(f"refusing to delete a protected output directory: {out_dir}")
     if populated:
+        # --overwrite replaces the whole directory, so it must not hold anything the run still needs.
+        inside = {"working directory": Path.cwd(), "home directory": Path.home(), **(keep or {})}
+        for what, path in inside.items():
+            if path is not None and Path(path).expanduser().resolve().is_relative_to(resolved):
+                raise ValidationError(
+                    f"refusing to delete {out_dir} for --overwrite: it contains the {what} {path}. "
+                    "Choose another --out."
+                )
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     return out_dir
@@ -156,7 +179,9 @@ def infer(
         plan["training_overlap"] = overlap
         return InkResult(maps={}, primary=profile.output.primary, volume=None, out_dir=None, receipt_path=None, receipt=plan)
 
-    output = _prepare_out(Path(out_dir), ctx.overwrite) if out_dir is not None else None
+    output = (
+        _prepare_out(Path(out_dir), ctx.overwrite, _run_paths(segment, ctx)) if out_dir is not None else None
+    )
     current = segment
     rendered = None
     if current.surface_volume is None:
@@ -364,7 +389,9 @@ def render_segment(
             "pixel_um": current.pixel_um,
             "issues": issues,
         }
-    output = _prepare_out(Path(out_dir), ctx.overwrite) if out_dir is not None else None
+    output = (
+        _prepare_out(Path(out_dir), ctx.overwrite, _run_paths(current, ctx)) if out_dir is not None else None
+    )
     rendered = renderer_impl.render(current, current.render, profile, ctx)
     if output is not None:
         _publish_render(rendered, output, ctx.overwrite)
