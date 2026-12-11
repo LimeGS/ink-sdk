@@ -179,7 +179,9 @@ def run_battery(
     for i, cell in enumerate(cells, 1):
         p = by_id[cell.profile_id]
         tag = f"c{cell.centre:+d}_s{cell.step}"
-        win = work / f"d{p.input.depth}_{tag}.zarr"
+        # Named by the source layers it holds: a pooled profile cuts depth x pool layers, so two profiles of
+        # the same model depth can need different windows for the same centre and step.
+        win = work / f"n{len(cell.layers)}_{tag}.zarr"
         if not win.exists():
             write_zarr(win, np.ascontiguousarray(thick[list(cell.layers)]),
                        attrs={"pixel_um": [pixel_um] * 3, "battery_layers": list(cell.layers)}, overwrite=True)
