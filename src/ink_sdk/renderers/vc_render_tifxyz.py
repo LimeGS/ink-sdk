@@ -233,14 +233,25 @@ def _canvas_rect(stdout: str) -> dict[str, int] | None:
     return {"x": x, "y": y, "width": width, "height": height}
 
 
-def _read_render(stage: Path) -> np.ndarray:
+def _read_render(stage: Path, limit: int) -> np.ndarray:
     try:
         group = zarr.open_group(str(stage), mode="r")
-        array = np.asarray(group["0"])
+        volume = group["0"]
+        if not isinstance(volume, zarr.Array):
+            raise TypeError("entry 0 is not an array")
     except Exception as exc:
         raise RenderError(f"renderer produced no readable zarr array '0': {stage}: {exc}") from exc
-    if array.dtype != np.uint8 or array.ndim != 3:
-        raise RenderError(f"renderer produced {array.dtype} {array.shape}; expected uint8 ZYX")
+    if volume.dtype != np.uint8 or volume.ndim != 3:
+        raise RenderError(f"renderer produced {volume.dtype} {volume.shape}; expected uint8 ZYX")
+    if volume.nbytes > limit:
+        raise RenderError(
+            f"render output needs {volume.nbytes} bytes (limit {limit} bytes); "
+            "pass a larger --max-render-gb or use a smaller mesh"
+        )
+    try:
+        array = np.asarray(volume)
+    except Exception as exc:
+        raise RenderError(f"renderer produced no readable zarr array '0': {stage}: {exc}") from exc
     if not array.any():
         raise RenderError("render is entirely zero; refusing to publish an empty surface volume")
     return array
@@ -372,6 +383,7 @@ class VcRenderTifxyzRenderer:
         ) / "render"
         cache_dir = cache_root / key
         receipt_path = cache_dir / "RENDER_RECEIPT.json"
+        limit = int(float(ctx.max_render_gb) * (1024**3))
         if cache_dir.is_dir() and (cache_dir / "0").exists() and receipt_path.is_file():
             receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
             receipt["cache_hit"] = True
@@ -379,7 +391,7 @@ class VcRenderTifxyzRenderer:
             receipt["roi_application"] = "post-render-in-prepare" if spec.roi else None
             receipt["render_crop"] = None
             receipt["render_crop_application"] = "not-implemented-post-render-roi"
-            array = _read_render(cache_dir)
+            array = _read_render(cache_dir, limit)
             return RenderedVolume(
                 path=cache_dir,
                 shape_zyx=array.shape,
@@ -407,7 +419,6 @@ class VcRenderTifxyzRenderer:
             bbox_y = int(np.ceil(float(shape_xyz[1]) / float(spec.scale)))
             bbox_x = int(np.ceil(float(shape_xyz[2]) / float(spec.scale)))
         estimated = int(num_slices) * max(bbox_y, 1) * max(bbox_x, 1)
-        limit = int(float(ctx.max_render_gb) * (1024**3))
         if estimated > limit:
             raise RenderError(
                 f"render would allocate about {estimated / 1024**3:.2f} GiB "
@@ -458,7 +469,7 @@ class VcRenderTifxyzRenderer:
                     f"vc_render_tifxyz failed with exit {completed.returncode}: "
                     f"{(completed.stderr or completed.stdout)[-2000:]}"
                 )
-            array = _read_render(stage)
+            array = _read_render(stage, limit)
             if array.shape[0] != num_slices:
                 raise RenderError(
                     f"renderer wrote {array.shape[0]} slices, expected {num_slices}"

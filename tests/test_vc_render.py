@@ -159,6 +159,34 @@ def test_render_memory_guard_stops_before_the_binary(tmp_path, mesh, ct):
         VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
 
 
+@pytest.mark.parametrize("cache_hit", [False, True], ids=["fresh", "cached"])
+def test_render_rejects_oversized_output_before_loading(tmp_path, mesh, ct, monkeypatch, cache_hit):
+    from dataclasses import replace
+
+    import zarr
+
+    binary = _fake_renderer(tmp_path)
+    script = binary.read_text()
+    binary.write_text(script.replace("h, w = x.shape", "h, w = (64, 64)"))
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    spec = RenderSpec(renderer=binary, num_slices=2)
+    segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, render=spec)
+    ctx = RunContext(render_cache=tmp_path / "render-cache")
+    renderer = VcRenderTifxyzRenderer()
+
+    if cache_hit:
+        result = renderer.render(segment, spec, profile, ctx)
+        assert result.shape_zyx == (2, 64, 64)
+
+    def refuse_load(self, *args, **kwargs):
+        raise AssertionError("render pixels loaded before budget validation")
+
+    monkeypatch.setattr(zarr.Array, "__array__", refuse_load)
+    # The mesh estimate fits 1024 bytes, but the returned uint8 volume is 8192 bytes.
+    with pytest.raises(RenderError, match=r"8192 bytes.*1024 bytes.*--max-render-gb"):
+        renderer.render(segment, spec, profile, replace(ctx, max_render_gb=1024 / 1024**3))
+
+
 def test_missing_renderer_is_an_issue(tmp_path, mesh, ct, monkeypatch):
     monkeypatch.delenv("INK_SDK_RENDERER", raising=False)
     monkeypatch.delenv("VC3D_APPRUN", raising=False)
