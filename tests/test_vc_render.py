@@ -167,3 +167,65 @@ def test_missing_renderer_is_an_issue(tmp_path, mesh, ct, monkeypatch):
     segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, pixel_um=(2.4, 2.4, 2.4))
     issues = VcRenderTifxyzRenderer().check(segment, profile)
     assert any(i.code == "missing-renderer" for i in issues)
+
+
+def test_render_help_accepts_undecodable_output(tmp_path, mesh, ct, monkeypatch):
+    binary = _fake_renderer(tmp_path)
+    marker = "if '--help' in sys.argv: os.write(1, b'\\xff\\n')"
+    binary.write_text(FAKE.replace("a = p.parse_args()", marker + "\n" + "a = p.parse_args()"))
+    log = tmp_path / "argv.log"
+    monkeypatch.setenv("FAKE_RENDER_LOG", str(log))
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    ctx = RunContext(renderer=binary, cache_dir=tmp_path / "cache", workdir=tmp_path / "work")
+    segment = build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True)
+    segment = with_render_spec(segment, profile, ctx)
+    rendered = VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
+    assert rendered.shape_zyx == (68, 8, 8)
+    argv = json.loads(log.read_text().splitlines()[0])
+    assert "--auto-crop" in argv
+    assert "--slice-step" in argv
+
+
+@pytest.mark.parametrize("stream", [1, 2])
+def test_render_failure_preserves_exit_with_undecodable_output(tmp_path, mesh, ct, stream):
+    binary = _fake_renderer(tmp_path)
+    failure = f"os.write({stream}, b'render failed: \\xff\\n')\nsys.exit(7)"
+    binary.write_text(FAKE.replace("a = p.parse_args()", "a = p.parse_args()\n" + failure))
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    ctx = RunContext(renderer=binary, cache_dir=tmp_path / "cache", workdir=tmp_path / "work")
+    segment = build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True)
+    segment = with_render_spec(segment, profile, ctx)
+    with pytest.raises(RenderError, match="failed with exit 7: render failed:"):
+        VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
+
+
+@pytest.mark.parametrize("failure", ["missing_interpreter", "timeout"])
+def test_render_subprocess_error(tmp_path, mesh, ct, monkeypatch, failure):
+    import subprocess
+
+    binary = _fake_renderer(tmp_path)
+    if failure == "missing_interpreter":
+        binary.write_text("#!/dev/null/missing-interpreter\n")
+        cause = OSError
+        message = "could not start"
+    else:
+        original_run = subprocess.run
+
+        def run(args, **kwargs):
+            if "--help" in args:
+                return original_run(args, **kwargs)
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+        monkeypatch.setattr(subprocess, "run", run)
+        cause = subprocess.TimeoutExpired
+        message = "timed out after 14400 seconds"
+
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    ctx = RunContext(renderer=binary, cache_dir=tmp_path / "cache", workdir=tmp_path / "work")
+    segment = build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True)
+    segment = with_render_spec(segment, profile, ctx)
+    assert segment.render is not None
+    with pytest.raises(RenderError, match=message) as caught:
+        VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
+    assert str(binary) in str(caught.value)
+    assert isinstance(caught.value.__cause__, cause)
