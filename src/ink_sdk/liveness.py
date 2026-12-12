@@ -16,6 +16,12 @@ FORWARD_REVERSE_THRESHOLDS = (0.5, 0.6, 0.7)
 MIN_OVER_THRESHOLD_PIXELS = 300
 SUSTAINED_ASYMMETRY_RATIO = 1.5
 
+_INTERPRETATION = (
+    "the map carries no decision: the output head is untrained, "
+    "collapsed, or being fed an input outside its training distribution. "
+    "Do not screen this map."
+)
+
 
 def assess_liveness(probability: np.ndarray, *, valid: np.ndarray | None = None) -> dict:
     array = np.asarray(probability)
@@ -27,12 +33,27 @@ def assess_liveness(probability: np.ndarray, *, valid: np.ndarray | None = None)
     if values.size == 0:
         return {"verdict": "EMPTY", "reason": "no valid pixels", "metrics": {}}
 
+    # NaN/inf would turn every statistic below into NaN, and a NaN never fails a
+    # threshold, so judge the finite pixels and count the rest as a failure.
+    finite = np.isfinite(values)
+    nonfinite = int(values.size - finite.sum())
+    values = values[finite]
+    failures = []
+    if nonfinite:
+        failures.append(f"{nonfinite} of {nonfinite + values.size} valid pixels are NaN or inf")
+    if values.size == 0:
+        return {
+            "verdict": "DEGENERATE",
+            "reason": "; ".join(failures),
+            "metrics": {"valid_pixels": nonfinite, "nonfinite_pixels": nonfinite},
+            "interpretation": _INTERPRETATION,
+        }
+
     p50, p99 = (float(x) for x in np.percentile(values, [50, 99]))
     spread = p99 - p50
     std = float(values.std())
     near_half = float((np.abs(values - 0.5) <= NEAR_HALF).mean())
 
-    failures = []
     if spread < MIN_SPREAD_P99_P50:
         failures.append(f"p99-p50 {spread:.4f} < {MIN_SPREAD_P99_P50}")
     if std < MIN_STD:
@@ -46,18 +67,15 @@ def assess_liveness(probability: np.ndarray, *, valid: np.ndarray | None = None)
         "spread_p99_p50": spread,
         "std": std,
         "fraction_near_half": near_half,
-        "valid_pixels": int(values.size),
+        "valid_pixels": int(values.size) + nonfinite,
+        "nonfinite_pixels": nonfinite,
     }
     if failures:
         return {
             "verdict": "DEGENERATE",
             "reason": "; ".join(failures),
             "metrics": metrics,
-            "interpretation": (
-                "the map carries no decision: the output head is untrained, "
-                "collapsed, or being fed an input outside its training distribution. "
-                "Do not screen this map."
-            ),
+            "interpretation": _INTERPRETATION,
         }
     return {"verdict": "ALIVE", "reason": "", "metrics": metrics}
 
