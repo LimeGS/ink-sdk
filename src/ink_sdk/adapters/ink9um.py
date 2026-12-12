@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 import tifffile
 
+from ._process import run_predictor
 from ..contracts import Issue, PreparedInput, RawOutput, RunContext, Segment
 from ..errors import InkSDKError, MissingDependencyError
 from ..io import write_zarr
@@ -308,9 +309,7 @@ class Ink9umAdapter(BaseAdapter):
         env.update(device_env)
         env["PYTHONPATH"] = str(python_path) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         ctx.say(f"infer: {' '.join(command)}")
-        completed = subprocess.run(
-            command, capture_output=True, text=True, timeout=6 * 3600, env=env
-        )
+        completed = run_predictor(command, module, env=env)
         if completed.returncode != 0:
             tail = (completed.stderr or completed.stdout)[-3000:]
             hint = ""
