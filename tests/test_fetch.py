@@ -90,6 +90,57 @@ def _serve(files):
     return fake_download
 
 
+def test_fetch_rejects_checkpoint_directory_before_download(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    profile = get_profile("hecate@2.4um")
+    target = profile.checkpoint_path(tmp_path)
+    target.mkdir(parents=True)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **kw: pytest.fail("unexpected download"))
+    with pytest.raises(ModelIntegrityError, match="checkpoint path is a directory"):
+        fetch_profile(profile, models_dir=tmp_path, overwrite=True)
+    assert not list(target.iterdir())
+
+
+@pytest.mark.parametrize("source", ["hub", "url", "rebuild"])
+def test_fetch_does_not_move_checkpoint_inside_a_directory(tmp_path, monkeypatch, source):
+    import io
+    import urllib.request
+
+    import huggingface_hub
+    from ink_sdk import fetch as fetch_mod
+
+    payload = b"new checkpoint"
+    if source == "rebuild":
+        profile = _rebuild_profile(b"weights", b"{}")
+        rb = profile.checkpoint.rebuild
+        files = {rb.weights.path: b"weights", rb.config.path: b"{}"}
+        monkeypatch.setattr(huggingface_hub, "hf_hub_download", _serve(files))
+        monkeypatch.setattr(fetch_mod, "_rebuild_pth", lambda w, c, step, out: out.write_bytes(payload))
+    elif source == "url":
+        profile = get_profile("ink_9um@trace-v3b-step5000").model_copy(deep=True)
+        monkeypatch.setattr(urllib.request, "urlopen", lambda url, timeout: io.BytesIO(payload))
+    else:
+        profile = get_profile("hecate@2.4um").model_copy(deep=True)
+        monkeypatch.setattr(huggingface_hub, "hf_hub_download", _serve({profile.upstream_checkpoint_path: payload}))
+    profile.checkpoint.bytes = len(payload)
+    profile.checkpoint.sha256 = hashlib.sha256(payload).hexdigest()
+    target = profile.checkpoint_path(tmp_path)
+
+    def create_directory(message):
+        if message.startswith("downloading "):
+            target.mkdir()
+
+    with pytest.raises(ModelIntegrityError, match="could not place checkpoint"):
+        fetch_profile(profile, models_dir=tmp_path, progress=create_directory)
+    assert not list(target.iterdir())
+
+    target.rmdir()
+    target.write_bytes(b"old checkpoint")
+    assert fetch_profile(profile, models_dir=tmp_path, overwrite=True) == target
+    assert target.read_bytes() == payload
+
+
 def test_fetch_rebuilds_verifies_and_places(tmp_path, monkeypatch):
     import huggingface_hub
     from ink_sdk import fetch as fetch_mod
