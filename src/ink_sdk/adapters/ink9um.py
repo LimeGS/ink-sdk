@@ -20,7 +20,7 @@ from ..contracts import Issue, PreparedInput, RawOutput, RunContext, Segment
 from ..errors import InkSDKError, MissingDependencyError
 from ..io import write_zarr
 from ..profiles import ModelProfile
-from .base import BaseAdapter, batch_size, model_python, source_scale_issue, stats
+from .base import BaseAdapter, batch_size, direction_mean, model_python, source_scale_issue, stats
 
 
 LEGACY_MODULE = "koine_machines.inference.infer"
@@ -149,9 +149,11 @@ def _read_map(path: Path) -> np.ndarray:
     if array.ndim != 2:
         raise InkSDKError(f"upstream map is not 2D: {path} {array.shape}")
     if array.dtype == np.uint8:
-        return array.astype(np.float32) / 255.0
+        values = array.astype(np.float32)
+        values /= 255.0
+        return values
     if np.issubdtype(array.dtype, np.floating):
-        return array.astype(np.float32)
+        return array.astype(np.float32, copy=False)
     raise InkSDKError(f"upstream map has unsupported dtype {array.dtype}: {path}")
 
 
@@ -342,7 +344,7 @@ class Ink9umAdapter(BaseAdapter):
             if reverse.shape != expected_shape:
                 raise InkSDKError(f"reverse map {reverse.shape} != prepared {expected_shape}")
             maps["reverse"] = reverse
-            maps["mean"] = (maps["forward"] + maps["reverse"]) / 2.0
+            maps["mean"] = direction_mean(maps["forward"], maps["reverse"])
         elif profile.execution.direction == "reverse":
             reverse_path = reverse_output if reverse_output.is_file() else output
             if ctx.villa_parent_roi:

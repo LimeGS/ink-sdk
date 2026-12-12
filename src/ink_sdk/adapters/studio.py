@@ -25,7 +25,7 @@ import numpy as np
 from ..contracts import Issue, PreparedInput, RawOutput, RunContext, Segment
 from ..errors import InkSDKError, ValidationError
 from ..profiles import ModelProfile
-from .base import BaseAdapter, batch_size, resolve_device, source_scale_issue, stats
+from .base import BaseAdapter, batch_size, direction_mean, resolve_device, source_scale_issue, stats
 
 PLANES = 16
 VENDOR = Path(__file__).resolve().parents[1] / "_vendor" / "studio"
@@ -110,7 +110,7 @@ class StudioAdapter(BaseAdapter):
                 if device.startswith("cuda"):
                     torch.cuda.empty_cache()
         if len(maps) == 2:
-            maps["mean"] = (maps["forward"] + maps["reverse"]) / 2.0
+            maps["mean"] = direction_mean(maps["forward"], maps["reverse"])
         return RawOutput(
             maps=maps,
             valid=stack.any(axis=0),
