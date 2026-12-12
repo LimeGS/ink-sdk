@@ -109,7 +109,7 @@ def test_argus_v2_profile_is_a_reader_v3_drop_in():
     argus, reader = get_profile("ink_9um@argus-v2"), get_profile("ink_9um@reader-v3")
     assert argus.adapter == reader.adapter == "ink9um"
     assert argus.checkpoint.sha256.startswith("659130f7")
-    assert argus.input.depth == reader.input.depth == 17 and argus.input.tile == 256
+    assert argus.input.depth == reader.input.depth == 17 and argus.input.tile == reader.input.tile == 384
     assert argus.output.no_ink_floor == 0.5
 
 
@@ -117,5 +117,5 @@ def test_argus_v3_profile_is_a_reader_v3_drop_in():
     argus, reader = get_profile("ink_9um@argus-v3"), get_profile("ink_9um@reader-v3")
     assert argus.adapter == reader.adapter == "ink9um"
     assert argus.checkpoint.sha256.startswith("2d887d2b")
-    assert argus.input.depth == reader.input.depth == 17 and argus.input.tile == 256
+    assert argus.input.depth == reader.input.depth == 17 and argus.input.tile == reader.input.tile == 384
     assert argus.output.no_ink_floor == 0.5
