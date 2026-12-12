@@ -162,7 +162,7 @@ def resolve_device(requested: str | None, torch_module=None) -> str:
         return "cpu"
     if value.startswith("cuda") and not torch_module.cuda.is_available():
         raise ValidationError("CUDA was requested but is not available")
-    if value == "mps" and not _mps_available(torch_module):
+    if value in {"mps", "mps:0"} and not _mps_available(torch_module):
         raise ValidationError("MPS was requested but is not available")
     return value
 

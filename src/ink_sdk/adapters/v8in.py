@@ -128,8 +128,9 @@ class V8inAdapter(BaseAdapter):
         if os.sep in interpreter or (os.altsep and os.altsep in interpreter):
             interpreter = str(Path(interpreter).absolute())  # a path, so not looked up on PATH: make it absolute too
         device = _device(getattr(ctx, "device", None))
+        is_mps = device in {"mps", "mps:0"}
         # On MPS, predict.py runs through a wrapper that sends the ResNet3D's 3-D convolutions through 2-D kernels.
-        launcher = [interpreter, str(MPS_RUNNER), str(script)] if device == "mps" else [interpreter, str(script)]
+        launcher = [interpreter, str(MPS_RUNNER), str(script)] if is_mps else [interpreter, str(script)]
         runs = {"forward": "--no-reverse", "reverse": "--reverse"}
         wanted = ["forward", "reverse"] if profile.execution.direction == "both" else [profile.execution.direction]
         maps: dict[str, np.ndarray] = {}
@@ -144,7 +145,7 @@ class V8inAdapter(BaseAdapter):
                                           script, ctx, commands)
             # v8-in needs about 2.1 GiB of GPU memory per tile, so the profile's batch of 8 does not fit most Macs.
             # On MPS, halve it until it fits; the map does not depend on the batch.
-            while done.returncode != 0 and device == "mps" and not explicit and batch > 1 and _mps_out_of_memory(done):
+            while done.returncode != 0 and is_mps and not explicit and batch > 1 and _mps_out_of_memory(done):
                 batch //= 2
                 ctx.say(f"v8in: MPS out of memory, retrying with batch {batch}")
                 done, command = self._predict(launcher, model_dir, layer_dir, out, batch, runs[direction], profile,
