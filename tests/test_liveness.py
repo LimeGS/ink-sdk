@@ -86,6 +86,8 @@ def test_nonfinite_outside_valid_mask_is_ignored():
 
 
 def test_runner_refuses_map_with_nan_and_writes_strict_json(tmp_path, mesh, ct):
+    import tifffile
+
     from ink_sdk.adapters.base import DummyAdapter
     from ink_sdk.contracts import RawOutput, RunContext
     from ink_sdk.errors import DegenerateMapError
@@ -111,9 +113,13 @@ def test_runner_refuses_map_with_nan_and_writes_strict_json(tmp_path, mesh, ct):
     )
     segment = build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True)
     out = tmp_path / "out"
-    with pytest.raises(DegenerateMapError):
+    with np.errstate(invalid="raise"), pytest.raises(DegenerateMapError):
         infer(segment, profile, ctx, out_dir=out, adapter=CollapsedNanAdapter(), renderer=DummyRenderer())
     assert (out / "LANE_NOT_USABLE").is_file()
+    assert np.isnan(np.load(out / "probability.npy")[0, 0])
+    preview = tifffile.imread(out / "preview.tif")
+    assert preview[0, 0] == 0
+    assert preview[0, 1] == 3
 
     def reject(token):
         raise ValueError(f"receipt is not strict JSON: {token}")
