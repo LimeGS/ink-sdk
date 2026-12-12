@@ -32,6 +32,11 @@ def fetch_profile(
     if destination.is_file():
         checksum = _hash(destination)
         if destination.stat().st_size == profile.checkpoint.bytes and checksum == profile.checkpoint.sha256:
+            if profile.adapter == "v8in" and profile.checkpoint.url is None:
+                missing = _missing_v8in_files(profile, destination)
+                if missing:
+                    _repair_v8in(profile, destination, missing, progress)
+                    return destination
             if progress:
                 progress(f"already verified: {destination}")
             return destination
@@ -190,6 +195,54 @@ def _fetch_url(profile: ModelProfile, destination: Path, progress) -> Path:
     return destination
 
 
+def _missing_v8in_files(profile: ModelProfile, destination: Path) -> list[str]:
+    required = ["config.json"]
+    # Fine-tunes use the base predictor or V8IN_CODE, not a copy in their own folder.
+    if profile.source.repo == "YoussefMoNader/ink-8um-v8in":
+        required.extend(("predict.py", "ink8um/__init__.py", "ink8um/inference.py", "ink8um/modeling.py"))
+    return [name for name in required if not (destination.parent / name).is_file()]
+
+
+def _repair_v8in(profile: ModelProfile, destination: Path, missing: list[str], progress) -> None:
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as exc:
+        raise MissingDependencyError("fetch needs huggingface_hub; install ink-sdk[fetch]") from exc
+
+    folder = Path(profile.upstream_checkpoint_path).parent
+    for name in missing:
+        target = destination.parent / name
+        if target.is_dir() or (target.parent.exists() and not target.parent.is_dir()):
+            raise ModelIntegrityError(f"cannot restore v8-in file at {target}")
+    if progress:
+        progress(f"restoring {', '.join(missing)} from {profile.source.repo} @{profile.source.revision}")
+    # Stage the entire repair before installing any files. Never request the verified weights.
+    with tempfile.TemporaryDirectory(prefix="ink-sdk-fetch-", dir=destination.parent) as tmp:
+        staged = []
+        for name in missing:
+            filename = (folder / name).as_posix()
+            try:
+                path = Path(
+                    hf_hub_download(
+                        repo_id=profile.source.repo,
+                        revision=profile.source.revision,
+                        filename=filename,
+                        local_dir=tmp,
+                    )
+                )
+            except Exception as exc:
+                raise ModelIntegrityError(f"download failed for {profile.source.repo}/{filename}: {exc}") from exc
+            if not path.is_file():
+                raise ModelIntegrityError(f"{profile.source.repo} has no {filename} at {profile.source.revision}")
+            staged.append((path, destination.parent / name))
+        for path, target in staged:
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                path.replace(target)
+            except OSError as exc:
+                raise ModelIntegrityError(f"could not place v8-in file at {target}: {exc}") from exc
+
+
 def _fetch_v8in(profile: ModelProfile, destination: Path, progress) -> Path:
     """v8-in style checkpoints run with the model repository's predict.py, which needs the config.json next to
     the weights and, for the base repository, predict.py and the ink8um package. Download that folder at the
@@ -219,6 +272,11 @@ def _fetch_v8in(profile: ModelProfile, destination: Path, progress) -> Path:
     if not destination.is_file():
         raise ModelIntegrityError(f"{profile.source.repo} has no {upstream} at {profile.source.revision}")
     _check_pin(destination, profile, f"{profile.source.repo}/{upstream}")
+    missing = _missing_v8in_files(profile, destination)
+    if missing:
+        raise ModelIntegrityError(
+            f"{profile.source.repo} @{profile.source.revision} is missing v8-in files: {', '.join(missing)}"
+        )
     if progress:
         progress(f"placed {destination}")
     return destination

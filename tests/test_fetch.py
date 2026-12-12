@@ -204,3 +204,88 @@ def test_fetch_v8in_downloads_the_checkpoint_folder(tmp_path, monkeypatch):
     assert destination.read_bytes() == payload and (destination.parent / "config.json").is_file()
     assert seen["allow_patterns"] == ["checkpoints/hn4_s0_final/*"]
     assert Path(seen["local_dir"]) == tmp_path / "models" / "pherc0306b-ink-ahn"
+
+
+def _v8in_profile(profile_id):
+    profile = get_profile(profile_id).model_copy(deep=True)
+    weights = b"verified weights"
+    profile.checkpoint.bytes = len(weights)
+    profile.checkpoint.sha256 = hashlib.sha256(weights).hexdigest()
+    return profile, weights
+
+
+@pytest.mark.parametrize("profile_id", [
+    "v8in@ink-8um-v8in", "v8in@jeff-0846a-sub8", "v8in@pherc0306b-ahn-s0",
+    "v8in@pherc0306b-ahn-s1", "v8in@pherc0306b-ahn-s2",
+])
+def test_fetch_v8in_repairs_only_missing_files(tmp_path, monkeypatch, profile_id):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile(profile_id)
+    destination = profile.checkpoint_path(tmp_path)
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(weights)
+    missing = ["config.json"]
+    if profile_id == "v8in@ink-8um-v8in":
+        missing += ["predict.py", "ink8um/__init__.py", "ink8um/inference.py", "ink8um/modeling.py"]
+
+    calls = []
+
+    def download(**kwargs):
+        filename = kwargs["filename"]
+        calls.append((kwargs["repo_id"], kwargs["revision"], filename))
+        return _serve({filename: b"restored"})(**kwargs)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **kw: pytest.fail("full snapshot"))
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    folder = Path(profile.upstream_checkpoint_path).parent
+    assert fetch_profile(profile, models_dir=tmp_path) == destination
+    assert sorted(calls) == sorted(
+        (profile.source.repo, profile.source.revision, (folder / name).as_posix()) for name in missing
+    )
+    for name in missing:
+        assert (destination.parent / name).read_bytes() == b"restored"
+
+    calls.clear()
+    assert fetch_profile(profile, models_dir=tmp_path) == destination
+    assert not calls
+    assert destination.read_bytes() == weights
+
+
+def test_fetch_v8in_rejects_incomplete_snapshot_and_retries(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@ink-8um-v8in")
+    destination = profile.checkpoint_path(tmp_path)
+
+    def partial_snapshot(**kwargs):
+        destination.write_bytes(weights)
+        (destination.parent / "config.json").write_bytes(b"existing config")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", partial_snapshot)
+    with pytest.raises(ModelIntegrityError, match="predict.py"):
+        fetch_profile(profile, models_dir=tmp_path)
+
+    files = {"predict.py": b"script", "ink8um/__init__.py": b"", "ink8um/inference.py": b"inference"}
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", _serve(files))
+    with pytest.raises(ModelIntegrityError, match="modeling.py"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert not (destination.parent / "predict.py").exists()
+    files["ink8um/modeling.py"] = b"model"
+    assert fetch_profile(profile, models_dir=tmp_path) == destination
+    assert (destination.parent / "config.json").read_bytes() == b"existing config"
+    assert destination.read_bytes() == weights
+
+
+def test_fetch_v8in_checks_companion_paths_before_restoring(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@ink-8um-v8in")
+    destination = profile.checkpoint_path(tmp_path)
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(weights)
+    (destination.parent / "ink8um").write_bytes(b"existing file")
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **kw: pytest.fail("unexpected transfer"))
+    with pytest.raises(ModelIntegrityError, match="ink8um"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert destination.read_bytes() == weights
