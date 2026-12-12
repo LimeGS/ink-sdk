@@ -18,7 +18,7 @@ from ink_sdk.adapters.ink9um import (
     villa_entrypoint,
 )
 from ink_sdk.contracts import PreparedInput, RunContext, ScalePlan
-from ink_sdk.errors import MissingDependencyError
+from ink_sdk.errors import InkSDKError, MissingDependencyError
 from ink_sdk.profiles import ModelProfile
 from ink_sdk.registry import get_profile
 
@@ -63,6 +63,24 @@ def test_read_map_is_uint8_over_255(tmp_path):
     values = _read_map(path)
     assert values.shape == (1, 3)
     assert values[0, 1] == pytest.approx(128 / 255)
+
+
+@pytest.mark.parametrize("damage", ["empty", "invalid-header", "partial-header", "pixels", "deflate"])
+def test_read_map_reports_unreadable_tiff(tmp_path, damage):
+    path = tmp_path / "ink_reverse.tif"
+    if damage in ("empty", "invalid-header"):
+        path.write_bytes(b"" if damage == "empty" else b"this is not a TIFF")
+    else:
+        compression = "deflate" if damage == "deflate" else None
+        tifffile.imwrite(path, np.arange(256, dtype=np.uint8).reshape(16, 16), compression=compression)
+        data = path.read_bytes()
+        path.write_bytes(data[:4] if damage == "partial-header" else data[:-16])
+
+    with pytest.raises(InkSDKError, match="cannot read ink9um map") as error:
+        _read_map(path)
+
+    assert str(path) in str(error.value)
+    assert error.value.__cause__ is not None
 
 
 def test_ink9um_runs_upstream_and_reads_both_directions(tmp_path, monkeypatch):

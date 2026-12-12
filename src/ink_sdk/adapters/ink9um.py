@@ -143,7 +143,11 @@ def _loader_args(
 def _read_map(path: Path) -> np.ndarray:
     if not path.is_file():
         raise InkSDKError(f"inference reported success but wrote no map: {path}")
-    array = tifffile.imread(path)
+    try:
+        array = tifffile.imread(path)
+    except Exception as exc:
+        # TIFF parsing and optional codecs raise different exceptions for incomplete files.
+        raise InkSDKError(f"cannot read ink9um map {path}: {exc}") from exc
     if array.ndim == 3 and array.shape[0] == 1:
         array = array[0]
     if array.ndim != 2:
