@@ -31,19 +31,20 @@ def fetch_profile(
     destination = profile.checkpoint_path(models_dir)
     if destination.is_file():
         checksum = _hash(destination)
-        if destination.stat().st_size == profile.checkpoint.bytes and checksum == profile.checkpoint.sha256:
-            if profile.adapter == "v8in" and profile.checkpoint.url is None:
-                missing = _missing_v8in_files(profile, destination)
-                if missing:
-                    _repair_v8in(profile, destination, missing, progress)
-                    return destination
-            if progress:
-                progress(f"already verified: {destination}")
-            return destination
-        if not overwrite:
+        valid = destination.stat().st_size == profile.checkpoint.bytes and checksum == profile.checkpoint.sha256
+        if not valid and not overwrite:
             raise ModelIntegrityError(
                 f"existing checkpoint does not match the pin: {destination}. Pass --overwrite."
             )
+        if profile.adapter == "v8in" and profile.checkpoint.url is None:
+            missing = _missing_v8in_files(profile, destination)
+            if missing or not valid:
+                _repair_v8in(profile, destination, missing, progress, replace_weights=not valid)
+                return destination
+        if valid:
+            if progress:
+                progress(f"already verified: {destination}")
+            return destination
     destination.parent.mkdir(parents=True, exist_ok=True)
     if profile.checkpoint.url is not None:
         return _fetch_url(profile, destination, progress)
@@ -203,24 +204,30 @@ def _missing_v8in_files(profile: ModelProfile, destination: Path) -> list[str]:
     return [name for name in required if not (destination.parent / name).is_file()]
 
 
-def _repair_v8in(profile: ModelProfile, destination: Path, missing: list[str], progress) -> None:
+def _repair_v8in(
+    profile: ModelProfile, destination: Path, missing: list[str], progress, *, replace_weights: bool
+) -> None:
     try:
         from huggingface_hub import hf_hub_download
     except ImportError as exc:
         raise MissingDependencyError("fetch needs huggingface_hub; install ink-sdk[fetch]") from exc
 
-    folder = Path(profile.upstream_checkpoint_path).parent
-    for name in missing:
-        target = destination.parent / name
+    upstream = Path(profile.upstream_checkpoint_path)
+    files = [(upstream.parent / name, destination.parent / name) for name in missing]
+    for _, target in files:
         if target.is_dir() or (target.parent.exists() and not target.parent.is_dir()):
             raise ModelIntegrityError(f"cannot restore v8-in file at {target}")
+    # Matching Hub revision metadata can hide local corruption. Fetch a fresh
+    # copy and publish it last, after all missing companion files are in place.
+    if replace_weights:
+        files.append((upstream, destination))
     if progress:
-        progress(f"restoring {', '.join(missing)} from {profile.source.repo} @{profile.source.revision}")
-    # Stage the entire repair before installing any files. Never request the verified weights.
+        names = ", ".join(source.as_posix() for source, _ in files)
+        progress(f"restoring {names} from {profile.source.repo} @{profile.source.revision}")
     with tempfile.TemporaryDirectory(prefix="ink-sdk-fetch-", dir=destination.parent) as tmp:
         staged = []
-        for name in missing:
-            filename = (folder / name).as_posix()
+        for source, target in files:
+            filename = source.as_posix()
             try:
                 path = Path(
                     hf_hub_download(
@@ -228,13 +235,16 @@ def _repair_v8in(profile: ModelProfile, destination: Path, missing: list[str], p
                         revision=profile.source.revision,
                         filename=filename,
                         local_dir=tmp,
+                        force_download=target == destination,
                     )
                 )
             except Exception as exc:
                 raise ModelIntegrityError(f"download failed for {profile.source.repo}/{filename}: {exc}") from exc
             if not path.is_file():
                 raise ModelIntegrityError(f"{profile.source.repo} has no {filename} at {profile.source.revision}")
-            staged.append((path, destination.parent / name))
+            if target == destination:
+                _check_pin(path, profile, f"{profile.source.repo}/{filename}")
+            staged.append((path, target))
         for path, target in staged:
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)

@@ -82,7 +82,7 @@ def _rebuild_profile(weights: bytes, config: bytes):
 
 
 def _serve(files):
-    def fake_download(*, repo_id, filename, revision, local_dir):
+    def fake_download(*, repo_id, filename, revision, local_dir, force_download=False):
         path = Path(local_dir) / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(files[filename])
@@ -289,3 +289,55 @@ def test_fetch_v8in_checks_companion_paths_before_restoring(tmp_path, monkeypatc
     with pytest.raises(ModelIntegrityError, match="ink8um"):
         fetch_profile(profile, models_dir=tmp_path)
     assert destination.read_bytes() == weights
+
+
+@pytest.mark.parametrize("failure", [None, "digest", "size", "transfer", "missing config", "placement"])
+def test_fetch_v8in_overwrite_stages_before_replacing(tmp_path, monkeypatch, failure):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@pherc0306b-ahn-s0")
+    target = profile.checkpoint_path(tmp_path)
+    target.parent.mkdir(parents=True)
+    original = b"x" * len(weights)
+    target.write_bytes(original)
+    config = target.with_name("config.json")
+    calls = []
+
+    def download(*, repo_id, filename, revision, local_dir, force_download=False):
+        assert (repo_id, revision) == (profile.source.repo, profile.source.revision)
+        assert target.read_bytes() == original
+        path = Path(local_dir) / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        calls.append((filename, force_download))
+        if filename == profile.upstream_checkpoint_path:
+            path.write_bytes({"digest": original, "size": weights[:-1]}.get(failure, weights))
+            if failure == "transfer":
+                raise OSError("transfer interrupted")
+            if failure == "placement":
+                config.mkdir()
+        elif failure != "missing config":
+            path.write_bytes(b"{}")
+        return str(path)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **kw: pytest.fail("stale snapshot"))
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    with pytest.raises(ModelIntegrityError, match="Pass --overwrite"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert not calls
+
+    if failure:
+        with pytest.raises(ModelIntegrityError):
+            fetch_profile(profile, models_dir=tmp_path, overwrite=True)
+        assert target.read_bytes() == original
+        if failure == "placement":
+            config.rmdir()
+        assert not config.exists()
+        failure = None
+        calls.clear()
+
+    assert fetch_profile(profile, models_dir=tmp_path, overwrite=True) == target
+    assert calls == [("checkpoints/hn4_s0_final/config.json", False), (profile.upstream_checkpoint_path, True)]
+    assert target.read_bytes() == weights and config.read_bytes() == b"{}"
+    calls.clear()
+    assert fetch_profile(profile, models_dir=tmp_path, overwrite=True) == target
+    assert not calls
