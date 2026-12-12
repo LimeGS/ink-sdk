@@ -95,6 +95,35 @@ def test_render_command_and_cache(tmp_path, mesh, ct, monkeypatch):
     assert len(log.read_text().splitlines()) == 1
 
 
+@pytest.mark.parametrize("explicit", [True, False], ids=["spec", "context"])
+def test_render_checks_the_requested_renderer(tmp_path, mesh, ct, explicit):
+    binary = _fake_renderer(tmp_path)
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    segment = Segment(
+        id="s", root=mesh, surface_mesh=mesh, ct=ct,
+        render=RenderSpec(renderer=tmp_path / "stale"),
+    )
+    spec = RenderSpec(renderer=binary if explicit else None, num_slices=3)
+    ctx = RunContext(renderer=tmp_path / "unused" if explicit else binary, cache_dir=tmp_path)
+    rendered = VcRenderTifxyzRenderer().render(segment, spec, profile, ctx)
+    assert rendered.receipt["binary"] == str(binary)
+    assert rendered.shape_zyx == (3, 8, 8)
+
+
+def test_render_rejects_requested_slice_step_before_launch(tmp_path, mesh, ct, monkeypatch):
+    binary = _fake_renderer(tmp_path)
+    log = tmp_path / "argv.log"
+    monkeypatch.setenv("FAKE_RENDER_LOG", str(log))
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    segment = Segment(
+        id="s", root=mesh, surface_mesh=mesh, ct=ct, render=RenderSpec(renderer=binary)
+    )
+    spec = RenderSpec(renderer=binary, slice_step=2)
+    with pytest.raises(RenderError, match="slice-step"):
+        VcRenderTifxyzRenderer().render(segment, spec, profile, RunContext(cache_dir=tmp_path))
+    assert not log.exists()
+
+
 @pytest.mark.parametrize(("stdout", "expected"), [
     ("auto-crop: [4721×4181 from (19,27)]", {"x": 19, "y": 27, "width": 4721, "height": 4181}),
     ("rendering 80x60 at scale 1 crop [80×60 from (0,0)]", {"x": 0, "y": 0, "width": 80, "height": 60}),

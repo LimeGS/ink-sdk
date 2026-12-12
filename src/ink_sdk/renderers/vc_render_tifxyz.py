@@ -7,6 +7,7 @@ does not reimplement the C++ renderer.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -324,7 +325,9 @@ class VcRenderTifxyzRenderer:
     def render(
         self, segment: Segment, spec: RenderSpec, profile: ModelProfile, ctx: RunContext
     ) -> RenderedVolume:
-        errors = [i for i in self.check(segment, profile) if i.is_error]
+        spec = dataclasses.replace(spec, renderer=spec.renderer or ctx.renderer)
+        current = dataclasses.replace(segment, render=spec)
+        errors = [i for i in self.check(current, profile) if i.is_error]
         if errors:
             raise RenderError("; ".join(i.message for i in errors))
         assert segment.surface_mesh is not None and segment.ct is not None
