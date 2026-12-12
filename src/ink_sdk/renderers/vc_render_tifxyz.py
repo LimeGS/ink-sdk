@@ -29,7 +29,7 @@ from ..io import ct_preflight, sha256_file, write_json, write_zarr
 from ..profiles import ModelProfile
 from .base import render_key
 
-_HELP_CACHE: dict[tuple[str, int, int], tuple[bool, str]] = {}
+_HELP_CACHE: dict[tuple[str, str, int], tuple[bool, str]] = {}
 
 
 def _utc() -> str:
@@ -50,9 +50,8 @@ def _binary_parts(path: Path) -> tuple[list[str], Path]:
     return [str(path)], path
 
 
-def _help(binary: Path) -> tuple[bool, str]:
-    stat = binary.stat()
-    key = (str(binary), stat.st_size, stat.st_mtime_ns)
+def _help(binary: Path, binary_hash: str) -> tuple[bool, str]:
+    key = (str(binary), binary_hash, binary.stat().st_mtime_ns)
     if key in _HELP_CACHE:
         return _HELP_CACHE[key]
     prefix, _ = _binary_parts(binary)
@@ -68,8 +67,8 @@ def _help(binary: Path) -> tuple[bool, str]:
     return result
 
 
-def _supports(binary: Path, flag: str) -> bool:
-    ok, text = _help(binary)
+def _supports(help_result: tuple[bool, str], flag: str) -> bool:
+    ok, text = help_result
     # A renderer that refuses --help is treated as an older binary whose flags
     # we cannot inspect; the render itself will produce the actionable error.
     return (not ok) or flag in text
@@ -389,14 +388,15 @@ class VcRenderTifxyzRenderer:
                 cache_hit=True,
             )
 
-        if not _supports(binary, "--scale"):
+        help_result = _help(binary, binary_hash)
+        if not _supports(help_result, "--scale"):
             raise RenderError(
                 f"{binary} does not advertise --scale; the pinned renderer must "
                 "support native-scale output"
             )
-        supports_auto_crop = _supports(binary, "--auto-crop")
-        supports_flip = _supports(binary, "--flip-normals")
-        supports_slice_step = _supports(binary, "--slice-step")
+        supports_auto_crop = _supports(help_result, "--auto-crop")
+        supports_flip = _supports(help_result, "--flip-normals")
+        supports_slice_step = _supports(help_result, "--slice-step")
 
         # Estimate the canvas from the mesh when auto-crop is available. If it
         # is not, the renderer writes the full CT canvas, so use that instead.
