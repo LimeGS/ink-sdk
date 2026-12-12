@@ -140,35 +140,6 @@ def test_single_direction_profile_requires_orientation(tmp_path, mesh, ct):
     assert orientation and orientation[0].is_error
 
 
-def test_render_memory_guard_stops_before_the_binary(tmp_path, mesh, ct):
-    binary = _fake_renderer(tmp_path)
-    ctx = RunContext(
-        renderer=binary,
-        cache_dir=tmp_path / "cache",
-        render_cache=tmp_path / "render-cache",
-        max_render_gb=1e-9,
-    )
-    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
-    segment = with_render_spec(
-        build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True),
-        profile,
-        ctx,
-    )
-    assert segment.render is not None
-    with pytest.raises(RenderError, match="max-render-gb"):
-        VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
-
-
-def test_missing_renderer_is_an_issue(tmp_path, mesh, ct, monkeypatch):
-    monkeypatch.delenv("INK_SDK_RENDERER", raising=False)
-    monkeypatch.delenv("VC3D_APPRUN", raising=False)
-    monkeypatch.setenv("PATH", str(tmp_path))
-    profile = get_profile("canonical_2um@r152-3ddec-v2-l5-epoch13")
-    segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, pixel_um=(2.4, 2.4, 2.4))
-    issues = VcRenderTifxyzRenderer().check(segment, profile)
-    assert any(i.code == "missing-renderer" for i in issues)
-
-
 def test_render_help_accepts_undecodable_output(tmp_path, mesh, ct, monkeypatch):
     binary = _fake_renderer(tmp_path)
     marker = "if '--help' in sys.argv: os.write(1, b'\\xff\\n')"
@@ -229,3 +200,32 @@ def test_render_subprocess_error(tmp_path, mesh, ct, monkeypatch, failure):
         VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
     assert str(binary) in str(caught.value)
     assert isinstance(caught.value.__cause__, cause)
+
+
+def test_render_memory_guard_stops_before_the_binary(tmp_path, mesh, ct):
+    binary = _fake_renderer(tmp_path)
+    ctx = RunContext(
+        renderer=binary,
+        cache_dir=tmp_path / "cache",
+        render_cache=tmp_path / "render-cache",
+        max_render_gb=1e-9,
+    )
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    segment = with_render_spec(
+        build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True),
+        profile,
+        ctx,
+    )
+    assert segment.render is not None
+    with pytest.raises(RenderError, match="max-render-gb"):
+        VcRenderTifxyzRenderer().render(segment, segment.render, profile, ctx)
+
+
+def test_missing_renderer_is_an_issue(tmp_path, mesh, ct, monkeypatch):
+    monkeypatch.delenv("INK_SDK_RENDERER", raising=False)
+    monkeypatch.delenv("VC3D_APPRUN", raising=False)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    profile = get_profile("canonical_2um@r152-3ddec-v2-l5-epoch13")
+    segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, pixel_um=(2.4, 2.4, 2.4))
+    issues = VcRenderTifxyzRenderer().check(segment, profile)
+    assert any(i.code == "missing-renderer" for i in issues)
