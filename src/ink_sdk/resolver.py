@@ -17,14 +17,23 @@ from .prepare import plan_scale
 from .profiles import ModelProfile
 
 
+def _tiff_metadata(path: Path) -> tuple[tuple[int, ...], str]:
+    """Match imread's default series without decoding the pixels."""
+    with tifffile.TiffFile(path) as tif:
+        if not tif.series:
+            raise ValidationError(f"no image series in TIFF: {path}")
+        series = tif.series[0]
+        return tuple(series.shape), str(series.dtype)
+
+
 def _surface_metadata(path: Path, explicit_um: tuple[float, float, float] | None) -> tuple[str, tuple[int, ...], str, tuple[float, float, float] | None]:
     path = Path(path)
     if path.suffix == ".npy":
         array = np.load(path, mmap_mode="r", allow_pickle=False)
         return "npy", tuple(array.shape), str(array.dtype), explicit_um or pixel_um_from_sidecar(path.parent)
     if path.suffix.lower() in {".tif", ".tiff"}:
-        array = tifffile.imread(path)
-        return "tiff-stack", tuple(array.shape), str(array.dtype), explicit_um or pixel_um_from_sidecar(path.parent)
+        shape, dtype = _tiff_metadata(path)
+        return "tiff-stack", shape, dtype, explicit_um or pixel_um_from_sidecar(path.parent)
     if path.is_dir():
         if (path / "0" / ".zarray").is_file() or (path / "0" / "zarr.json").is_file() or (path / "zarr.json").is_file():
             group = zarr.open_group(str(path), mode="r")
@@ -33,8 +42,8 @@ def _surface_metadata(path: Path, explicit_um: tuple[float, float, float] | None
             return "zarr", tuple(array.shape), str(array.dtype), scale
         tiffs = ordered_tiff_stack(path) if list(path.glob("*.tif")) or list(path.glob("*.tiff")) else []
         if tiffs:
-            first = tifffile.imread(tiffs[0])
-            return "tiff-stack", (len(tiffs), *first.shape), str(first.dtype), explicit_um or pixel_um_from_sidecar(path)
+            shape, dtype = _tiff_metadata(tiffs[0])
+            return "tiff-stack", (len(tiffs), *shape), dtype, explicit_um or pixel_um_from_sidecar(path)
         if (path / "surface-volumes").is_dir():
             raise ValidationError(f"{path} is a segment container; pass a surface volume or let the SDK choose one")
     raise ValidationError(f"unsupported surface volume: {path}")
