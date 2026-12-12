@@ -118,8 +118,11 @@ def test_resumes_and_refuses_to_mix_arrays(tmp_path):
     _source(tmp_path / "source.zarr")
     mesh = _mesh(tmp_path / "mesh")
     first = copy_ct_for_mesh(mesh, tmp_path / "ct.zarr", source=str(tmp_path / "source.zarr"), margin=4)
+    level0 = {f: f.stat().st_mtime_ns for f in (tmp_path / "ct.zarr" / "0").rglob("*")}
     again = copy_ct_for_mesh(mesh, tmp_path / "ct.zarr", source=str(tmp_path / "source.zarr"), margin=4)
     assert first["bytes_copied"] > 0 and again["bytes_copied"] == 0
+    # a complete copy run again leaves level 0 untouched, so the render cache still hits
+    assert {f: f.stat().st_mtime_ns for f in (tmp_path / "ct.zarr" / "0").rglob("*")} == level0
     zarr.open_array(str(tmp_path / "other.zarr"), mode="w", zarr_format=2, shape=(8, 8, 8), chunks=CHUNKS, dtype="u1")
     with pytest.raises(ValidationError, match="different array"):
         copy_ct_for_mesh(mesh, tmp_path / "ct.zarr", source=str(tmp_path / "other.zarr"))

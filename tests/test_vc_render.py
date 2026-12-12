@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import stat
 from pathlib import Path
 
+import numpy as np
 import pytest
+import tifffile
+import zarr
 
 from ink_sdk.contracts import RenderSpec, RunContext, Segment
 from ink_sdk.errors import RenderError
@@ -34,6 +39,10 @@ if a.auto_crop:
 arr = np.empty((a.n, h, w), dtype=np.uint8)
 for z in range(a.n):
     arr[z] = (z + np.arange(h)[:, None] + np.arange(w)[None, :]) % 256
+# Like the real renderer, the output depends on the CT's level 0 and on the mesh's optional mask.
+arr += zarr.open_group(a.v, mode="r")["0"][0, 0, 0]
+if os.path.isfile(os.path.join(a.s, "mask.tif")):
+    arr[:, tifffile.imread(os.path.join(a.s, "mask.tif")) == 0] = 0
 g = zarr.open_group(a.zarr_output, mode="w", zarr_format=2)
 g.create_array("0", shape=arr.shape, dtype="u1", chunks=(1, h, w))
 g["0"][:] = arr
@@ -285,3 +294,89 @@ def test_missing_renderer_is_an_issue(tmp_path, mesh, ct, monkeypatch):
     segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, pixel_um=(2.4, 2.4, 2.4))
     issues = VcRenderTifxyzRenderer().check(segment, profile)
     assert any(i.code == "missing-renderer" for i in issues)
+
+
+def _set_ct(ct: Path, value: int) -> None:
+    """Overwrite level 0 in place. The .zarray and the size of every chunk stay the same, and so does the
+    time of the folder, as in published scans, whose chunks lie in nested folders."""
+    folder = (ct / "0").stat()
+    zarr.open_group(str(ct), mode="r+")["0"][:] = value
+    for chunk in (ct / "0").rglob("*"):
+        if chunk.is_file() and chunk.name != ".zarray":
+            # a visibly later write even on a coarse clock; a rewrite within one tick is not detected
+            os.utime(chunk, ns=(chunk.stat().st_atime_ns, chunk.stat().st_mtime_ns + 10**9 + value))
+    os.utime(ct / "0", ns=(folder.st_atime_ns, folder.st_mtime_ns))
+
+
+@pytest.fixture
+def render(tmp_path, mesh):
+    """Render ``ct`` with one shared cache; returns the first voxel (0 + the CT's value) and the result."""
+    binary = _fake_renderer(tmp_path)
+
+    def run(ct: Path, voxel_um: float = 2.4, cache: str = "render-cache"):
+        profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+        ctx = RunContext(render_cache=tmp_path / cache)
+        spec = RenderSpec(num_slices=4, renderer=binary)
+        segment = Segment(
+            id="t", root=tmp_path, surface_mesh=mesh, ct=ct, pixel_um=(voxel_um,) * 3, render=spec
+        )
+        rendered = VcRenderTifxyzRenderer().render(segment, spec, profile, ctx)
+        return int(zarr.open_group(str(rendered.path), mode="r")["0"][0, 0, 0]), rendered
+
+    return run
+
+
+def _two_cts(ct: Path) -> tuple[Path, Path]:
+    other = ct.with_name("other-ct")
+    shutil.copytree(ct, other)
+    _set_ct(ct, 10)
+    _set_ct(other, 200)
+    assert (ct / "0" / ".zarray").read_bytes() == (other / "0" / ".zarray").read_bytes()
+    return ct, other
+
+
+def test_a_ct_changed_in_place_is_rendered_again(render, ct):
+    _set_ct(ct, 10)
+    assert render(ct)[0] == 10
+    _set_ct(ct, 200)
+    value, rendered = render(ct)
+    assert (value, rendered.cache_hit) == (200, False)
+    assert render(ct)[1].cache_hit is True
+
+
+def test_a_level_0_symlink_pointed_at_another_ct_is_rendered_again(render, ct, tmp_path):
+    first, second = _two_cts(ct)
+    linked = tmp_path / "linked-ct"
+    linked.mkdir()
+    shutil.copy(first / ".zgroup", linked / ".zgroup")
+    try:
+        (linked / "0").symlink_to(first / "0", target_is_directory=True)
+    except OSError:
+        pytest.skip("cannot create symlinks here")
+    assert render(linked)[0] == 10
+    for chunk in (first / "0").rglob("*"):  # same names, sizes and times: only the link target tells them apart
+        os.utime(second / chunk.relative_to(first), ns=(chunk.stat().st_atime_ns, chunk.stat().st_mtime_ns))
+    (linked / "0").unlink()
+    (linked / "0").symlink_to(second / "0", target_is_directory=True)
+    assert render(linked)[0] == 200
+
+
+def test_a_changed_mesh_mask_is_rendered_again(render, ct, mesh):
+    _set_ct(ct, 10)
+    shape = tifffile.imread(mesh / "x.tif").shape
+    assert render(ct)[0] == 10
+    tifffile.imwrite(mesh / "mask.tif", np.full(shape, 255, dtype=np.uint8))
+    assert render(ct)[0] == 10
+    mask = np.full(shape, 255, dtype=np.uint8)
+    mask[0] = 0
+    tifffile.imwrite(mesh / "mask.tif", mask)
+    assert render(ct)[0] == 0
+
+
+def test_files_the_renderer_does_not_read_keep_the_cache(render, ct):
+    _set_ct(ct, 10)
+    render(ct)
+    (ct / "1").mkdir()
+    (ct / "1" / ".zarray").write_text("{}")
+    (ct / "notes.txt").write_text("x")
+    assert render(ct)[1].cache_hit is True

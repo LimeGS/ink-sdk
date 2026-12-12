@@ -25,6 +25,7 @@ import zarr
 from ..contracts import Issue, RenderedVolume, RenderSpec, RunContext, Segment
 from ..errors import MissingDependencyError, RenderError, ValidationError
 from ..io import ct_preflight, sha256_file, write_json, write_zarr
+from ..prepare import _source_identity
 from ..profiles import ModelProfile
 from .base import render_key
 
@@ -340,6 +341,9 @@ class VcRenderTifxyzRenderer:
         mesh_hashes = {axis: sha256_file(mesh / f"{axis}.tif") for axis in "xyz"}
         meta_path = mesh / "meta.json"
         mesh_hashes["meta.json"] = sha256_file(meta_path) if meta_path.is_file() else ""
+        mask_path = mesh / "mask.tif"  # optional; the renderer leaves masked-out points empty
+        if mask_path.is_file():
+            mesh_hashes["mask.tif"] = sha256_file(mask_path)
         umbilicus_hash = sha256_file(spec.umbilicus) if spec.umbilicus else ""
         binary_hash = sha256_file(binary)
         cache_parts = {
@@ -350,6 +354,9 @@ class VcRenderTifxyzRenderer:
             "ct_zarray": ct["zarray_sha256"],
             "ct_path": str(Path(ct["path"]).resolve()),
             "ct_pixel_um": pixel_um,
+            # Chunks can change at the same path: a resumed or wider ct-copy, a scan swapped in. Level 0 (all that
+            # -g 0 reads) is known by its files' names, sizes and times, not their bytes. Taken before the render.
+            "ct_level0": _source_identity(Path(ct["path"]) / "0"),
             "scale": spec.scale,
             "num_slices": num_slices,
             "slice_step": spec.slice_step,
