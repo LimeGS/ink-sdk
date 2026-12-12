@@ -145,3 +145,32 @@ def test_an_interrupted_prepare_is_redone_not_read_back_as_zeros(tmp_path, monke
     again = prepare_input(path, profile, source_um=2.4, cache_dir=tmp_path / "cache")
     assert again.receipt["cache_hit"] is False
     assert int(np.asarray(again.array).min()) == 9
+
+
+def test_prepare_preserves_the_first_published_cache_entry(tmp_path, monkeypatch):
+    import ink_sdk.prepare as prepare_module
+    from ink_sdk.io import write_zarr
+
+    source = tmp_path / "source.zarr"
+    write_zarr(source, np.full((4, 8, 8), 37, dtype=np.uint8))
+    profile = get_profile("canonical_2um@r152-3ddec-v2-l5-epoch13")
+    cache = tmp_path / "cache"
+
+    def prepare():
+        return prepare_input(source, profile, source_um=2.399, cache_dir=cache, roi=(0, 4, 0, 4))
+
+    def publish_first(path, array, **kwargs):
+        # Both calls missed the cache. Finish the second one before the first writes.
+        with monkeypatch.context() as patch:
+            patch.setattr(prepare_module, "write_zarr", write_zarr)
+            winner = prepare()
+        (winner.path / "marker").touch()
+        return write_zarr(path, array, **kwargs)
+
+    monkeypatch.setattr(prepare_module, "write_zarr", publish_first)
+    prepared = prepare()
+    assert (prepared.path / "marker").is_file()
+    assert list((cache / "prepared").iterdir()) == [prepared.path]
+    cached = prepare()
+    assert cached.receipt["cache_hit"] is True
+    np.testing.assert_array_equal(cached.array, 37)
