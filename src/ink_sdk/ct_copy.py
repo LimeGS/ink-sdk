@@ -160,7 +160,8 @@ def copy_ct_for_mesh(
     if existing.is_file() and json.loads(existing.read_text()) != zarray:
         raise ValidationError(f"{out} already holds a different array; choose another --out")
     array_dir.mkdir(parents=True, exist_ok=True)
-    existing.write_text(json.dumps(zarray, indent=2))
+    if not existing.is_file():  # left as is on a resume: a rewrite would make the render cache miss level 0
+        existing.write_text(json.dumps(zarray, indent=2))
     (out / ".zgroup").write_text(json.dumps({"zarr_format": 2}))
     attrs: dict[str, Any] = {"ink_sdk_ct_copy": {"source": source, "margin_voxels": margin}}
     if voxel_um:
