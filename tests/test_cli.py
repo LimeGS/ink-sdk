@@ -54,6 +54,40 @@ def test_doctor_json_returns_checks():
     assert any(check["name"] == "python" for check in data["checks"])
 
 
+def test_doctor_preserves_probe_results_with_invalid_bytes(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    monkeypatch.setitem(sys.modules, "torch", None)
+    entry = tmp_path / "vesuvius" / "src" / "vesuvius" / "ink_detection" / "inference" / "infer.py"
+    entry.parent.mkdir(parents=True)
+    entry.touch()
+    run = subprocess.run
+
+    def run_probe(args, **kwargs):
+        if args == [sys.executable, "--help"]:
+            code = r"import sys; sys.stdout.buffer.write(b'\xff --scale --zarr-output')"
+        elif args[:2] == [sys.executable, "-c"] and "vesuvius" in args[2]:
+            code = r"import sys; sys.stderr.buffer.write(b'\xff missing dependency'); sys.exit(7)"
+        else:
+            return run(args, **kwargs)
+        return run([sys.executable, "-c", code], **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run_probe)
+    result = runner.invoke(app, [
+        "doctor", "--json", "--renderer", sys.executable, "--models-dir", str(tmp_path),
+        "--villa", str(tmp_path), "--python", sys.executable,
+    ])
+
+    assert result.exit_code == 0, result.exception
+    checks = {check["name"]: check for check in json.loads(result.output)["checks"]}
+    assert checks["renderer-help"]["ok"]
+    assert checks["renderer-help"]["detail"]["--scale"]
+    assert checks["renderer-help"]["detail"]["--zarr-output"]
+    assert not checks["villa-import"]["ok"]
+    assert "missing dependency" in checks["villa-import"]["detail"]
+
+
 def test_inspect_surface_volume(tmp_path, surface_volume):
     result = runner.invoke(
         app,

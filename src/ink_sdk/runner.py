@@ -424,7 +424,9 @@ def doctor(
         if path.is_file():
             prefix = [str(path), "vc_render_tifxyz"] if path.name == "AppRun" else [str(path)]
             try:
-                completed = subprocess.run(prefix + ["--help"], capture_output=True, text=True, timeout=20)
+                completed = subprocess.run(
+                    prefix + ["--help"], capture_output=True, text=True, errors="replace", timeout=20
+                )
                 help_text = (completed.stdout or "") + (completed.stderr or "")
                 flags = ["--num-slices", "--scale", "--auto-crop", "--flip-normals", "--slice-step", "--zarr-output"]
                 add(
@@ -457,6 +459,7 @@ def doctor(
                     [interpreter, "-c", f"import {module}, vesuvius"],
                     capture_output=True,
                     text=True,
+                    errors="replace",
                     timeout=60,
                     env=env,
                 )
