@@ -58,7 +58,7 @@ def _help(binary: Path) -> tuple[bool, str]:
     prefix, _ = _binary_parts(binary)
     try:
         completed = subprocess.run(
-            [*prefix, "--help"], capture_output=True, text=True, timeout=30
+            [*prefix, "--help"], capture_output=True, encoding="utf-8", errors="replace", timeout=30
         )
         text = (completed.stdout or "") + (completed.stderr or "")
         result = (completed.returncode == 0, text)
@@ -450,9 +450,15 @@ class VcRenderTifxyzRenderer:
             env = dict(os.environ)
             env["OMP_NUM_THREADS"] = str(int(ctx.render_threads))
             ctx.say(f"render: {' '.join(actual)}")
-            completed = subprocess.run(
-                actual, capture_output=True, encoding="utf-8", errors="replace", timeout=4 * 3600, env=env
-            )
+            timeout = 4 * 3600
+            try:
+                completed = subprocess.run(
+                    actual, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout, env=env
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise RenderError(f"vc_render_tifxyz at {binary} timed out after {timeout} seconds") from exc
+            except OSError as exc:
+                raise RenderError(f"could not start vc_render_tifxyz at {binary}: {exc}") from exc
             if completed.returncode != 0:
                 raise RenderError(
                     f"vc_render_tifxyz failed with exit {completed.returncode}: "
