@@ -44,6 +44,43 @@ if log:
 '''
 
 
+@pytest.mark.parametrize("atomic", [True, False], ids=["replace", "in-place"])
+def test_renderer_help_tracks_binary_contents(tmp_path, mesh, ct, atomic):
+    import os
+
+    binary = _fake_renderer(tmp_path)
+    timestamp = (1_700_000_000, 1_700_000_000)
+    os.utime(binary, timestamp)
+    before = binary.stat()
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    ctx = RunContext(renderer=binary, cache_dir=tmp_path)
+    segment = with_render_spec(
+        build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True),
+        profile,
+        ctx,
+    )
+    assert segment.render is not None
+    renderer = VcRenderTifxyzRenderer()
+    first = renderer.render(segment, segment.render, profile, ctx)
+    assert first.receipt["auto_crop"]
+
+    # Simulate an update that drops --auto-crop but keeps the file size and mtime.
+    updated = tmp_path / "replacement" if atomic else binary
+    updated.write_text(
+        FAKE.replace("--auto-crop", "--skip-crop").replace("a.auto_crop", "a.skip_crop")
+    )
+    updated.chmod(before.st_mode)
+    os.utime(updated, timestamp)
+    if atomic:
+        updated.replace(binary)
+    assert binary.stat().st_size == before.st_size
+    assert binary.stat().st_mtime_ns == before.st_mtime_ns
+
+    second = renderer.render(segment, segment.render, profile, ctx)
+    assert not second.receipt["auto_crop"]
+    assert "--auto-crop" not in second.receipt["command"]
+
+
 def _fake_renderer(tmp_path: Path) -> Path:
     path = tmp_path / "vc_render_tifxyz"
     path.write_text(FAKE)
