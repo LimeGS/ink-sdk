@@ -26,7 +26,7 @@ from .prepare import prepare_input
 from .profiles import ModelProfile
 from .registry import get_adapter
 from .renderers.base import Renderer
-from .renderers.vc_render_tifxyz import VcRenderTifxyzRenderer
+from .renderers.vc_render_tifxyz import VcRenderTifxyzRenderer, _binary_parts
 from .resolver import inspect_plan, with_render_spec
 from .training_overlap import _lookup_failed, lookup_segment
 
@@ -419,10 +419,10 @@ def doctor(
 
     renderer_value = renderer or os.environ.get("INK_SDK_RENDERER") or os.environ.get("VC3D_APPRUN") or shutil.which("vc_render_tifxyz")
     if renderer_value:
-        path = Path(renderer_value)
+        path = Path(renderer_value).expanduser()
         add("renderer", path.is_file() and os.access(path, os.X_OK), str(path), required=False)
         if path.is_file():
-            prefix = [str(path), "vc_render_tifxyz"] if path.name == "AppRun" else [str(path)]
+            prefix, _ = _binary_parts(path)
             try:
                 completed = subprocess.run(prefix + ["--help"], capture_output=True, text=True, timeout=20)
                 help_text = (completed.stdout or "") + (completed.stderr or "")

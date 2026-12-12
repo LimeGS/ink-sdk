@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import click
+import pytest
 
 from typer.testing import CliRunner
 
@@ -116,3 +117,24 @@ def test_infer_passes_batch_to_the_run(monkeypatch, tmp_path, surface_volume):
     assert result.exit_code == 2  # usage error from the option's min=1, not a later failure
     # Rich colours the usage error on CI (GITHUB_ACTIONS), splitting the option name with escape codes.
     assert "--batch" in click.unstyle(result.output)
+
+
+@pytest.mark.parametrize("renderer_path", ["local-renderer", "~/local-renderer"])
+def test_doctor_probes_configured_local_renderer(tmp_path, monkeypatch, renderer_path):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "torch", None)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("INK_SDK_RENDERER", renderer_path)
+    renderer = tmp_path / "local-renderer"
+    renderer.write_text("#!/bin/sh\nprintf '%s\\n' --num-slices\n")
+    renderer.chmod(0o755)
+
+    result = runner.invoke(app, ["doctor", "--json", "--models-dir", str(tmp_path)])
+
+    assert result.exit_code == 0, result.exception
+    checks = {check["name"]: check for check in json.loads(result.output)["checks"]}
+    assert checks["renderer"]["ok"]
+    assert checks["renderer-help"]["ok"]
+    assert checks["renderer-help"]["detail"]["--num-slices"]
