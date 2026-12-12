@@ -176,6 +176,73 @@ def test_explicit_scale_wins_over_ct_metadata(tmp_path, mesh, ct):
     assert receipt["pixel_um"] == [8.64, 8.64, 8.64]
 
 
+def _render_cache_fixture(tmp_path, mesh, ct):
+    binary = _fake_renderer(tmp_path)
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    spec = RenderSpec(renderer=binary, num_slices=2)
+    segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, render=spec)
+    ctx = RunContext(render_cache=tmp_path / "render-cache")
+    return segment, spec, profile, ctx
+
+
+def test_render_receipt_failure_leaves_no_published_entry(tmp_path, mesh, ct, monkeypatch):
+    import ink_sdk.renderers.vc_render_tifxyz as backend
+
+    args = _render_cache_fixture(tmp_path, mesh, ct)
+
+    def fail_receipt(path, value):
+        raise OSError("simulated receipt write failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backend, "write_json", fail_receipt)
+        with pytest.raises(OSError, match="simulated receipt write failure"):
+            VcRenderTifxyzRenderer().render(*args)
+
+    assert list(args[-1].render_cache.iterdir()) == []
+    result = VcRenderTifxyzRenderer().render(*args)
+    assert result.shape_zyx == (2, 8, 8)
+    assert json.loads((result.path / "RENDER_RECEIPT.json").read_text()) == json.loads(json.dumps(result.receipt))
+
+
+def test_render_concurrent_publisher_reuses_winner(tmp_path, mesh, ct, monkeypatch):
+    import os
+    import shutil
+
+    args = _render_cache_fixture(tmp_path, mesh, ct)
+    replace = os.replace
+
+    def publish_winner_first(src, dst, *positional, **keywords):
+        # Another process publishes the same key between our render and our rename.
+        if Path(dst).parent == args[-1].render_cache and not Path(dst).name.startswith("."):
+            shutil.copytree(src, dst)
+            receipt_path = Path(dst) / "RENDER_RECEIPT.json"
+            assert receipt_path.is_file(), "cache directory is visible before its receipt"
+            receipt = json.loads(receipt_path.read_text())
+            receipt["generated_at_utc"] = "winner"
+            receipt_path.write_text(json.dumps(receipt))
+        return replace(src, dst, *positional, **keywords)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", publish_winner_first)
+        result = VcRenderTifxyzRenderer().render(*args)
+
+    assert result.cache_hit
+    assert result.receipt["generated_at_utc"] == "winner"
+    assert list(args[-1].render_cache.iterdir()) == [result.path]
+
+
+def test_render_replaces_entry_without_receipt(tmp_path, mesh, ct):
+    args = _render_cache_fixture(tmp_path, mesh, ct)
+    first = VcRenderTifxyzRenderer().render(*args)
+    (first.path / "RENDER_RECEIPT.json").unlink()  # incomplete entry, as older versions could leave
+
+    again = VcRenderTifxyzRenderer().render(*args)
+    assert not again.cache_hit
+    assert again.path == first.path
+    assert (again.path / "RENDER_RECEIPT.json").is_file()
+    assert VcRenderTifxyzRenderer().render(*args).cache_hit
+
+
 def test_single_direction_profile_requires_orientation(tmp_path, mesh, ct):
     profile = get_profile("canonical_2um@r152-3ddec-v2-l5-epoch13")
     segment = Segment(
