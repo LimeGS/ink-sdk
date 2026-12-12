@@ -93,6 +93,44 @@ def test_existing_output_needs_overwrite(tmp_path, mesh, ct):
         infer(segment, profile, strict, out_dir=tmp_path / "out", adapter=DummyAdapter(), renderer=DummyRenderer())
 
 
+def test_overwrite_keeps_a_render_that_is_the_input(tmp_path, mesh, ct):
+    # render --out runs/x, then infer --surface-volume runs/x/render --out runs/x --overwrite:
+    # the second run must not delete the surface volume it is about to read.
+    profile = get_profile("canonical_2um@r152-3ddec-v2-l5-epoch13")
+    segment, ctx = _segment(tmp_path, mesh, ct, profile)
+    out = tmp_path / "out"
+    infer(segment, profile, ctx, out_dir=out, adapter=DummyAdapter(), renderer=DummyRenderer())
+    rendered = out / "render"
+    before = sorted(str(p.relative_to(rendered)) for p in rendered.rglob("*"))
+    again = build_segment(profile=profile, ctx=ctx, surface_volume=rendered, voxel_um=profile.input.scale_um)
+    with pytest.raises(ValidationError, match="surface volume"):
+        infer(again, profile, ctx, out_dir=out, adapter=DummyAdapter())
+    assert sorted(str(p.relative_to(rendered)) for p in rendered.rglob("*")) == before
+
+
+@pytest.mark.parametrize("name", ["models_dir", "cache_dir", "workdir"])
+def test_overwrite_keeps_run_directories_inside_the_output(tmp_path, mesh, ct, name):
+    profile = get_profile("canonical_2um@r152-3ddec-v2-l5-epoch13")
+    segment, ctx = _segment(tmp_path, mesh, ct, profile)
+    out = tmp_path / "out"
+    inside = out / name
+    inside.mkdir(parents=True)
+    (inside / "keep.txt").write_text("do not delete")
+    ctx = RunContext(**{**ctx.__dict__, name: inside})
+    with pytest.raises(ValidationError, match="refusing to delete"):
+        infer(segment, profile, ctx, out_dir=out, adapter=DummyAdapter(), renderer=DummyRenderer())
+    assert (inside / "keep.txt").read_text() == "do not delete"
+
+
+def test_overwrite_refuses_a_parent_of_the_working_directory(tmp_path, monkeypatch):
+    inner = tmp_path / "runs" / "here"
+    inner.mkdir(parents=True)
+    monkeypatch.chdir(inner)
+    with pytest.raises(ValidationError, match="refusing to delete"):
+        _prepare_out(tmp_path / "runs", overwrite=True)
+    assert inner.is_dir()
+
+
 def test_overwrite_refuses_the_current_working_directory(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     keep = tmp_path / "keep.txt"
