@@ -52,6 +52,14 @@ def test_auto_on_a_mac_runs_predict_on_mps_through_the_runner(tmp_path, monkeypa
     assert v8in.MPS_RUNNER.is_file()
 
 
+def test_indexed_mps_uses_the_runner_and_retries_at_a_smaller_batch(tmp_path, monkeypatch):
+    calls, script = _commands(tmp_path, monkeypatch, "mps:0", platform="darwin", fits=2)
+    assert _batches(calls) == [8, 4, 2, 2]
+    for command in calls:
+        assert command[:3] == ["py", str(v8in.MPS_RUNNER), str(script)]
+        assert command[command.index("--device") + 1] == "mps:0"
+
+
 def test_explicit_devices_are_passed_and_run_predict_directly(tmp_path, monkeypatch):
     calls, script = _commands(tmp_path, monkeypatch, "cpu")
     for command in calls:
