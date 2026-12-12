@@ -29,6 +29,8 @@ def fetch_profile(
     progress: Callable[[str], None] | None = None,
 ) -> Path:
     destination = profile.checkpoint_path(models_dir)
+    if destination.is_dir():
+        raise ModelIntegrityError(f"checkpoint path is a directory: {destination}")
     if destination.is_file():
         checksum = _hash(destination)
         if destination.stat().st_size == profile.checkpoint.bytes and checksum == profile.checkpoint.sha256:
@@ -83,7 +85,7 @@ def fetch_profile(
                 f"{profile.source.repo}"
             )
         try:
-            shutil.move(str(downloaded), destination)
+            downloaded.replace(destination)
         except OSError as exc:
             raise ModelIntegrityError(f"could not place checkpoint at {destination}: {exc}") from exc
     if progress:
@@ -148,7 +150,7 @@ def _fetch_rebuild(profile: ModelProfile, destination: Path, hf_hub_download, pr
                 "matched their pins, so the difference comes from the local torch version."
             )
         try:
-            shutil.move(str(built), destination)
+            built.replace(destination)
         except OSError as exc:
             raise ModelIntegrityError(f"could not place checkpoint at {destination}: {exc}") from exc
     if progress:
@@ -182,7 +184,7 @@ def _fetch_url(profile: ModelProfile, destination: Path, progress) -> Path:
             raise ModelIntegrityError(f"download failed for {url}: {exc}") from exc
         _check_pin(part, profile, url)
         try:
-            shutil.move(str(part), destination)
+            part.replace(destination)
         except OSError as exc:
             raise ModelIntegrityError(f"could not place checkpoint at {destination}: {exc}") from exc
     if progress:
