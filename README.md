@@ -240,13 +240,102 @@ source). The built-in table documents `ink_9um@scrollprize-seed42-step75000`,
 `ink_9um@scrollprize-seed43-step75000`, `ink_9um@dense-native-step016000` and `v8in@ink-8um-v8in`, from
 jo-tud's tables on [villa PR #2349](https://github.com/ScrollPrize/villa/pull/2349) and
 [ink-sdk #17](https://github.com/LimeGS/ink-sdk/issues/17), and records the lineage of TRACE v3B
-(fine-tuned from ink_9um seed 42) and the A-hn seeds (fine-tuned from v8-in). Other profiles are
-`unknown`. Scroll and segment names are resolved once from the original input (surface volume, mesh,
+(fine-tuned from ink_9um seed 42) and the A-hn seeds (fine-tuned from v8-in). It also records, from their
+model cards, Reader v2/V3/V4, Argus V2/V3 (fine-tuned from Reader V3; PHerc0841 and PHerc1447 stated as never
+used), Rectina m4, Studio (PHerc0211 stated as excluded) and jeff's PHerc. 0846A models (fine-tuned from Reader
+V3, A-hn and Studio). Hecate, canonical 2 µm and TimeSformer are not in the table, so they are `unknown`.
+Scroll and segment names are resolved once from the original input (surface volume, mesh,
 CT), reading every path component, parent folders included: a folder such as `.../w043_tests/` can
 set the public w-number and yield in-sample or unknown. When the path also has a 14-digit segment
 id, a parent folder does not produce a false held-out (a conflicting w-number is ambiguous, hence
 unknown). `--scroll` and `--segment` override them. The battery resolves them before it writes its
 depth windows, so a battery cell and a single `infer` on the same input report the same flag.
+
+### Ink in 3D: reserved-region check
+
+#### Quick start for Ink in 3D entrants
+
+```bash
+ink-sdk ink3d-check --regions examples/ink3d_regions_example.json
+```
+
+The example file is illustrative only and holds public coordinate metadata, not scroll data. It prints one
+line per region (the command exits 1 because the file includes an overlap on purpose):
+
+```text
+clear                      PHerc1447   20260928183143-w058          z 11004..14497 leaves 1700 slices before the reserved range z >= 16198 of 20250521151220
+overlap (reserved region)  PHerc0800   20250521135224               z 17000..17499 reaches the reserved range z >= 16198 of 20250521135224
+clear                      PHerc0139                                PHerc0139 is not a Grand Prize scroll: no reserved region
+unknown                    PHerc1447                                PHerc1447 is a Grand Prize scroll and the region has no coordinates: treat it as reserved until its z-range is given
+unknown                    PHerc1203   20260319130212               coordinates are on volume 20260319130212, not the listed volume 20250820131727, and no catalog was given: the same physical region in another scan needs a registration
+```
+
+- `clear`: the scroll is not a Grand Prize scroll, or the region's z-range ends below the reserved start.
+- `overlap (reserved region)`: the region's z-range reaches `z >= floor(2·Z/3)` of the listed volume.
+- `unknown`: not enough information to decide (no coordinates or volume id, or coordinates on another scan
+  with no published registration). It is never reported as `clear`.
+
+To check your own list, copy the example file and replace its rows with one row per training region: `scroll`,
+the `volume_id` the coordinates are in, and either `z_range` (`[z0, z1]`, half-open), `bbox_xyz` (as in a
+tifxyz `meta.json`) or `tifxyz_meta` (the path to that `meta.json`, relative to the list file). A CSV with a
+header row and the same columns works too. Add `--json` for the full report, including the limits of the check.
+
+The [3D Ink Detection Prize](https://scrollprize.org/prizes) (section "3D Ink Detection Prize";
+[announcement](https://scrollprize.substack.com/p/ink-in-3d-a-150k-prize-for-the-holiday)) evaluates on the
+highest-z third of each 8–9 µm volume listed under the 2027 Grand Prize, "plus any other scan, at any
+resolution, covering the same physical region". No data from those regions may be used for training in any
+form, nor any model trained on them as a teacher, an initialisation or a component (the DINOVOL checkpoints and
+ATLAS-15k outside the reserved regions are the stated exceptions), and a submission must
+"list every volume and region used in training, with coordinates". `ink-sdk ink3d-check` checks such a list,
+and the models behind a profile, against those regions. It is metadata only: it reads no scroll data.
+
+```bash
+# your training list: JSON (a list, or {"regions": [...]}) or CSV with a header row
+ink-sdk ink3d-check --regions training_regions.json
+# a profile: its checkpoint, every model it was fine-tuned from, and declared teachers
+ink-sdk ink3d-check -p v8in@pherc0306b-ahn-s0
+ink-sdk ink3d-check --all-profiles --json > ink3d.json
+```
+
+Each region names `scroll` and, for a Grand Prize scroll, the `volume_id` its coordinates are in, plus one of
+`z_range` (`[z0, z1]`, half-open), `bbox_xyz` (`[[x0, y0, z0], [x1, y1, z1]]`, inclusive, as in a tifxyz
+`meta.json`) or `tifxyz_meta` (a path to a tifxyz `meta.json`; the volume id is read from a folder named
+`...-on-<volume id>-...`). `level` (default 0) is the OME-Zarr level of the coordinates; `segment`, `note`
+and `source` are carried through.
+
+```json
+[
+  {"scroll": "PHerc1447", "tifxyz_meta": "20260928183143-on-20250521151220-8.64um.tifxyz/meta.json"},
+  {"scroll": "PHerc0800", "volume_id": "20250521135224", "z_range": [9000, 9256], "level": 0},
+  {"scroll": "PHerc0139", "segment": "20250108000005-w030"}
+]
+```
+
+| Flag | Meaning |
+|---|---|
+| `overlap (reserved region)` | the region's level-0 z-range, in the listed volume's frame, reaches `z >= floor(2·Z/3)` |
+| `clear` | not a Grand Prize scroll, or the z-range ends below the reserved start (`margin_slices` says by how much) |
+| `unknown` | a Grand Prize scroll without coordinates or volume id; coordinates on another scan of it with no registration; for a profile, a training list that is not published or not read in full, or unidentified start weights |
+
+A profile is `overlap` if any model in its lineage or among its teachers is, `unknown` if any is unknown, and
+`clear` otherwise. Reader V3, Reader V4 and ink_9um are `clear` because the prize page names them as allowed.
+The exit code is 1 on an overlap (also on unknown with `--strict`) and 2 on bad input. `inspect` adds the
+profile's verdict as `ink3d_eligibility`.
+
+Limits:
+
+- The reserved start `floor(2·Z/3)` is a conservative reading of "the highest 1/3 of that listed volume's
+  z-voxel range"; the organisers' boundary is the one that counts. The 13 volume ids and level-0 z sizes are
+  coordinate metadata from the open-data bucket (`<volume>.zarr/0/.zarray`, read 2026-12-10), cited in
+  `ink3d_eligibility.py`.
+- "Another scan of the same physical region" is checked only through a published registration: pass a local
+  copy of the open-data catalog with `--catalog metadata.min.json` and a `bbox_xyz` on that scan; its
+  `volume_transforms` map the box into the listed volume. Without a registration (for example the 2.4 µm
+  PHerc1203 scan) the region is `unknown`, never `clear`. Registrations are affine and only as good as published.
+- Regions are compared by z alone. A tifxyz bbox covers the whole mesh, so it is conservative for labels on
+  part of it.
+- A profile verdict is only as good as the published training lists it reads (sources are in each result);
+  `clear` is not an audit of the weights.
 
 ---
 

@@ -1,0 +1,36 @@
+{
+  "_comment": "EXAMPLE training-region list for `ink-sdk ink3d-check` (3D Ink Detection Prize). Illustrative only: not a submission and not a record of anyone's training data. It contains only public coordinate metadata (no scroll images or derived data). Replace these rows with your own regions.",
+  "regions": [
+    {
+      "scroll": "PHerc1447",
+      "volume_id": "20250521151220",
+      "segment": "20260928183143-w058",
+      "bbox_xyz": [
+        [2170.705322265625, 2186.465087890625, 11004.916015625],
+        [5485.2587890625, 4541.685546875, 14497.900390625]
+      ],
+      "note": "EXAMPLE, expected clear: public PHerc1447 w058 mesh bbox on the listed volume",
+      "source": "https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/segments/20260928183143-w058/mesh/20260928183143-on-20250521151220-8.64um.tifxyz/meta.json"
+    },
+    {
+      "scroll": "PHerc0800",
+      "volume_id": "20250521135224",
+      "z_range": [17000, 17500],
+      "note": "EXAMPLE, expected overlap: hypothetical z-range inside the reserved zone (z >= 16198)"
+    },
+    {
+      "scroll": "PHerc0139",
+      "note": "EXAMPLE, expected clear: not a Grand Prize scroll, so it has no reserved region"
+    },
+    {
+      "scroll": "PHerc1447",
+      "note": "EXAMPLE, expected unknown: Grand Prize scroll named without volume id or coordinates"
+    },
+    {
+      "scroll": "PHerc1203",
+      "volume_id": "20260319130212",
+      "bbox_xyz": [[1000, 1000, 1000], [2000, 2000, 2000]],
+      "note": "EXAMPLE, expected unknown: hypothetical box on the 2.4 um PHerc1203 scan, which has no published registration to the listed volume"
+    }
+  ]
+}
