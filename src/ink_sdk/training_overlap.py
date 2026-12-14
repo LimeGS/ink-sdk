@@ -80,6 +80,59 @@ AHN_CARD = (
     "(https://huggingface.co/Prodigle/pherc0306b-ink-ahn)"
 )
 
+V8IN_CARD = (
+    "v8-in model card, YoussefMoNader/ink-8um-v8in (https://huggingface.co/YoussefMoNader/ink-8um-v8in): "
+    "'v8 patch pack ... 16 segments across Scroll 1, Scroll 5, PHerc. 1667, PHerc. 0139, PHerc. 0814, "
+    "PHerc. 0500P2 and a fragment'"
+)
+READER_V2_CARD = (
+    "Reader v2 model card and train_config.json, domenicor046/reader-v2 (https://huggingface.co/domenicor046/reader-v2): "
+    "init reader-v2-init-ft12k.pth (an ink9um-dense checkpoint fine-tuned 12k steps at 116 keV); the config's corpus "
+    "('29 representations across 4 scrolls') is not read here"
+)
+READER_V3_CARD = (
+    "Reader V3 model card, domenicor046/reader-v3 (https://huggingface.co/domenicor046/reader-v3): "
+    "names neither its training list nor its start weights"
+)
+READER_V4_CARD = (
+    "Reader V4 model card, domenicor046/reader-v4 (https://huggingface.co/domenicor046/reader-v4), 'How it was trained': "
+    "from scratch, labels built from Reader V3's training corpus (not listed)"
+)
+ARGUS_V2_CARD = (
+    "Argus V2 model card, ruiconte/argus-v2 (https://huggingface.co/ruiconte/argus-v2): start Reader V3; data a 30 % "
+    "block share of the 70 native segments of domenicor046/reader-v2-labels (PHerc0139, 0814, 0500P2, 0009B, 0343P, "
+    "0172); 'Never used for training or selection: PHerc0841 and PHerc1447'"
+)
+ARGUS_V3_CARD = (
+    "Argus V3 model card, ruiconte/argus-v3 (https://huggingface.co/ruiconte/argus-v3): weight average of four Reader V3 "
+    "fine-tunes on random 30 % block shares of the 70 native segments; the fourth run also used the authors' 2.4 um "
+    "renders (PHerc0139, 1667, Paris 4, 0814); 'Never used for training or selection: PHerc0841 and PHerc1447'"
+)
+RECTINA_M4_CARD = (
+    "Rectina m4 card, evilaliv3/rectina m4/README.md (https://huggingface.co/evilaliv3/rectina/tree/main/m4): "
+    "'87 training segments from 8 scrolls (0139 30, 0500P2 16, 0009B 9, Paris4 8, 0814 8, 1667 6, 0343P 6, 0172 4)'; "
+    "0343, 0841 and 1447 are control units"
+)
+STUDIO_README = (
+    "Studio README, priyankaranke/vesuvius-studio-multiscroll-cpt "
+    "(https://github.com/priyankaranke/vesuvius-studio-multiscroll-cpt): epoch 9 trained on PHerc0814, PHerc0841 and "
+    "PHerc0009B ('No PHerc0211, Scroll 1 or pretrained data was used'); continued on 'twelve other scroll groups' "
+    "(Expanded9 rows incl. Scroll 1, Scroll 5, PHerc0139, PHerc1667, PHerc0500P2, PHercMAN5 and fragments; "
+    "reader-v2 labels from PHerc0139, 0500P2, 0343P and 0172); 'PHerc0211 is excluded from training'"
+)
+JEFF_CARD = (
+    "jeff's PHerc. 0846A Submission 8 card, pscamillo/jeff-0846a-submission-8 "
+    "(https://huggingface.co/pscamillo/jeff-0846a-submission-8): Reader V3 '1000 steps on ten native 9.36 um scrolls, "
+    "PHerc. 0846A weighted 4x' (the other nine are not named); v8in fine-tuned from Prodigle/pherc0306b-ink-ahn; "
+    "studio from the Studio multi-scroll repository (file not named)"
+)
+PHERC1447_META = (
+    "public tifxyz meta.json bbox of PHerc1447 20260928183143-w058 and 20260928183144-w060 on volume 20250521151220 "
+    "(https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/segments/<id>-<w>/mesh/"
+    "<id>-on-20250521151220-8.64um.tifxyz/meta.json, read 2026-12-10); matched to the card's 'PHerc. 1447 team labels "
+    "(w058, w060)' by w-number"
+)
+
 # ---------- vocabulary ----------
 USE_TRAINING = "training"
 USE_SELECTION = "checkpoint selection"
@@ -180,6 +233,32 @@ _AHN_ANCHORS = [
     for w in ("w058", "w060")
 ]
 
+# PHerc1447 is a Grand Prize scroll: the z-ranges of A-hn's team-label windings, on its listed 8.64 um volume.
+_AHN_1447_REGIONS = [
+    {"scroll": "PHerc1447", "volume_id": "20250521151220", "segment": f"{sid}-{w}", "bbox_xyz": box,
+     "source": PHERC1447_META}
+    for sid, w, box in (
+        ("20260928183143", "w058", [[2170.705322265625, 2186.465087890625, 11004.916015625],
+                                    [5485.2587890625, 4541.685546875, 14497.900390625]]),
+        ("20260928183144", "w060", [[2149.599609375, 2162.91796875, 11006.662109375],
+                                    [5549.029296875, 4589.97509765625, 14498.3583984375]]),
+    )
+]
+
+def _held_scroll(scroll, basis, note, source):
+    return {"scroll": scroll, "segment_id": "*", "basis": basis, "note": note, "source": source}
+
+
+_NEVER = "'Never used for training or selection' (card)"
+HELD_0841_A2 = _held_scroll("PHerc0841", BASIS_STATED, _NEVER, ARGUS_V2_CARD)
+HELD_1447_A2 = _held_scroll("PHerc1447", BASIS_STATED, _NEVER, ARGUS_V2_CARD)
+HELD_0841_A3 = _held_scroll("PHerc0841", BASIS_STATED, _NEVER, ARGUS_V3_CARD)
+HELD_1447_A3 = _held_scroll("PHerc1447", BASIS_STATED, _NEVER, ARGUS_V3_CARD)
+_CONTROL = "control unit; not among the card's 8 training scrolls"
+HELD_0841_R = _held_scroll("PHerc0841", BASIS_STATED, _CONTROL, RECTINA_M4_CARD)
+HELD_1447_R = _held_scroll("PHerc1447", BASIS_STATED, _CONTROL, RECTINA_M4_CARD)
+HELD_0211_S = _held_scroll("PHerc0211", BASIS_STATED, "'PHerc0211 is excluded from training' (README)", STUDIO_README)
+
 # Exact ink-sdk profile ids only. ``fine_tuned_from`` names the ``key`` of the entry whose
 # weights the checkpoint started from; ``start_weights`` says what is known about the start
 # when there is no such entry. ``complete`` is True only when the training list of this model
@@ -187,6 +266,8 @@ _AHN_ANCHORS = [
 BUILTIN: list[dict] = [
     {
         "key": "ink_9um-s42",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc1667", "PHercParis4", "PHerc0814"], "complete": True,
+                             "source": INK9_CARD},
         "model": "scrollprize ink_9um seed 42",
         "profiles": ["ink_9um@scrollprize-seed42-step75000"],
         "fine_tuned_from": None,
@@ -199,6 +280,8 @@ BUILTIN: list[dict] = [
     },
     {
         "key": "ink_9um-s43",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc1667", "PHercParis4", "PHerc0814"], "complete": True,
+                             "source": INK9_CARD},
         "model": "scrollprize ink_9um seed 43",
         "profiles": ["ink_9um@scrollprize-seed43-step75000"],
         "fine_tuned_from": None,
@@ -211,6 +294,7 @@ BUILTIN: list[dict] = [
     },
     {
         "key": "dense-native",
+        "training_scrolls": {"scrolls": ["PHerc0139"], "complete": False, "source": DENSE_CONFIG},
         "model": "Nieuwlaar/ink9um-dense-native",
         "profiles": ["ink_9um@dense-native-step016000"],
         "fine_tuned_from": None,
@@ -223,6 +307,11 @@ BUILTIN: list[dict] = [
     },
     {
         "key": "v8-in",
+        "training_scrolls": {
+            "scrolls": ["PHercParis4", "PHerc0172", "PHerc1667", "PHerc0139", "PHerc0814", "PHerc0500P2", "fragment"],
+            "complete": True,
+            "source": V8IN_CARD + " (Scroll 1 = PHercParis4, Scroll 5 = PHerc0172)",
+        },
         "model": "YoussefMoNader/ink-8um-v8in",
         "profiles": ["v8in@ink-8um-v8in"],
         "fine_tuned_from": None,
@@ -235,6 +324,11 @@ BUILTIN: list[dict] = [
     },
     {
         "key": "trace-v3b",
+        "training_scrolls": {
+            "scrolls": ["PHerc0139", "PHerc0814", "PHerc0009B", "PHerc0343P", "PHerc0500P2"],
+            "complete": True,
+            "source": TRACE_CARD + " ('Training data': v1 and v3)",
+        },
         "model": "TRACE v3B",
         "profiles": ["ink_9um@trace-v3b-step5000"],
         "fine_tuned_from": "ink_9um-s42",
@@ -247,6 +341,10 @@ BUILTIN: list[dict] = [
     },
     {
         "key": "a-hn",
+        "training_scrolls": {"scrolls": ["PHerc1447", "PHerc0306B"], "complete": True,
+                             "source": AHN_CARD + " ('Training', data row)"},
+        "ink3d_regions": _AHN_1447_REGIONS,
+        "teachers": ["v8-in", "reader-v3", "trace-v3b", "reader-v2"],
         "model": "A-hn s0-s2",
         "profiles": ["v8in@pherc0306b-ahn-s0", "v8in@pherc0306b-ahn-s1", "v8in@pherc0306b-ahn-s2"],
         "fine_tuned_from": "v8-in",
@@ -255,6 +353,153 @@ BUILTIN: list[dict] = [
         "source": AHN_CARD + " (start: v8-in, init_sha256 3b94548d... = the v8in@ink-8um-v8in pin); " + JO_TUD_17,
         "note": "only the lineage and the PHerc1447 anchor labels are recorded; the 0306B pseudo-label surfaces "
                 "are not, so nothing is held out here. Teacher models (distillation) are not lineage.",
+    },
+    {
+        "key": "reader-v3",
+        "model": "domenicor046/reader-v3",
+        "profiles": ["ink_9um@reader-v3"],
+        "fine_tuned_from": None,
+        "start_weights": "unidentified (the card names neither its start weights nor its training list)",
+        "training_scrolls": {"scrolls": [], "complete": False, "source": READER_V3_CARD},
+        "in_sample": [],
+        "held_out": [],
+        "source": READER_V3_CARD,
+        "note": "lineage root for Argus and jeff's reader; no training list recorded",
+    },
+    {
+        "key": "reader-v4",
+        "model": "domenicor046/reader-v4",
+        "profiles": ["ink_9um@reader-v4"],
+        "fine_tuned_from": None,
+        "start_weights": "none (trained from scratch, per the card)",
+        "training_scrolls": {"scrolls": [], "complete": False, "source": READER_V4_CARD},
+        "in_sample": [],
+        "held_out": [],
+        "source": READER_V4_CARD,
+        "note": "labels come from Reader V3's training corpus, which is not listed",
+    },
+    {
+        "key": "reader-v2",
+        "model": "domenicor046/reader-v2",
+        "profiles": ["ink_9um@reader-v2-step040000"],
+        "fine_tuned_from": None,
+        "start_weights": "reader-v2-init-ft12k.pth (an ink9um-dense checkpoint; its own training list is not read)",
+        "training_scrolls": {"scrolls": [], "complete": False, "source": READER_V2_CARD},
+        "in_sample": [],
+        "held_out": [],
+        "source": READER_V2_CARD,
+    },
+    {
+        "key": "argus-v2",
+        "model": "ruiconte/argus-v2",
+        "profiles": ["ink_9um@argus-v2"],
+        "fine_tuned_from": "reader-v3",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc0814", "PHerc0500P2", "PHerc0009B", "PHerc0343P",
+                                         "PHerc0172"], "complete": True, "source": ARGUS_V2_CARD},
+        "in_sample": [],
+        "selection": [
+            {"scroll": "PHerc0139", "public_w": "w050", "evidence": "checkpoint selection (card)"},
+            {"scroll": "PHerc0009B", "segment_id": "20250511200236", "evidence": "checkpoint selection (card)"},
+            {"scroll": "PHerc0814", "segment_id": "20250925212701", "evidence": "checkpoint selection (card)"},
+        ],
+        "held_out": [
+            HELD_0841_A2,
+            HELD_1447_A2,
+        ],
+        "source": ARGUS_V2_CARD,
+        "note": "the fine-tune's own segments are a random block share and are not listed one by one",
+    },
+    {
+        "key": "argus-v3",
+        "model": "ruiconte/argus-v3",
+        "profiles": ["ink_9um@argus-v3"],
+        "fine_tuned_from": "reader-v3",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc0814", "PHerc0500P2", "PHerc0009B", "PHerc0343P",
+                                         "PHerc0172", "PHerc1667", "PHercParis4"], "complete": True,
+                             "source": ARGUS_V3_CARD},
+        "in_sample": [],
+        "held_out": [
+            HELD_0841_A3,
+            HELD_1447_A3,
+        ],
+        "source": ARGUS_V3_CARD,
+        "note": "four fine-tunes on random block shares of the native segments, the fourth also on 2.4 um renders; "
+                "segments are not listed one by one",
+    },
+    {
+        "key": "rectina-m4",
+        "model": "evilaliv3/rectina m4",
+        "profiles": ["ink_9um@rectina-m4"],
+        "fine_tuned_from": None,
+        "start_weights": "none (trained from scratch through the m3 lineage, per the card)",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc0500P2", "PHerc0009B", "PHercParis4", "PHerc0814",
+                                         "PHerc1667", "PHerc0343P", "PHerc0172"], "complete": True,
+                             "source": RECTINA_M4_CARD},
+        "in_sample": [],
+        "held_out": [
+            HELD_0841_R,
+            HELD_1447_R,
+        ],
+        "source": RECTINA_M4_CARD,
+        "note": "87 training segments on 8 scrolls; the segments themselves are not recorded here",
+    },
+    {
+        "key": "studio-epoch9",
+        "model": "paranke Studio epoch 9 (PHerc0814 / 0841 / 0009B)",
+        "profiles": [],
+        "fine_tuned_from": None,
+        "start_weights": "none (random initialisation, per the README)",
+        "training_scrolls": {"scrolls": ["PHerc0814", "PHerc0841", "PHerc0009B"], "complete": True,
+                             "source": STUDIO_README},
+        "in_sample": [],
+        "held_out": [HELD_0211_S],
+        "source": STUDIO_README,
+    },
+    {
+        "key": "studio-softloss",
+        "model": "Studio multi-scroll CPT + soft loss (2026-10-23)",
+        "profiles": ["studio@softloss-20261023", "studio@softloss-20261023-s32"],  # -s32: same checkpoint, stride 32
+        "fine_tuned_from": "studio-epoch9",
+        "training_scrolls": {"scrolls": ["PHerc0814", "PHerc0841", "PHerc0009B", "PHercParis4", "PHerc0172",
+                                         "PHerc0139", "PHerc1667", "PHerc0500P2", "PHercMAN5", "PHerc0343P"],
+                             "complete": False, "source": STUDIO_README},
+        "in_sample": [],
+        "held_out": [HELD_0211_S],
+        "source": STUDIO_README,
+        "note": "'twelve other scroll groups': the README names only some of them, so the list is partial",
+    },
+    {
+        "key": "jeff-0846a-reader",
+        "model": "jeff PHerc. 0846A Submission 8 Reader V3 fine-tune",
+        "profiles": ["ink_9um@jeff-0846a-sub8"],
+        "fine_tuned_from": "reader-v3",
+        "training_scrolls": {"scrolls": ["PHerc0846A"], "complete": False, "source": JEFF_CARD},
+        "in_sample": [{"scroll": "PHerc0846A", "segment_id": "*", "evidence": "PHerc. 0846A weighted 4x (card)"}],
+        "held_out": [],
+        "source": JEFF_CARD,
+        "note": "nine of the ten training scrolls are not named",
+    },
+    {
+        "key": "jeff-0846a-v8in",
+        "model": "jeff PHerc. 0846A Submission 8 v8-in fine-tune",
+        "profiles": ["v8in@jeff-0846a-sub8"],
+        "fine_tuned_from": "a-hn",
+        "training_scrolls": {"scrolls": [], "complete": False, "source": JEFF_CARD},
+        "in_sample": [],
+        "held_out": [],
+        "source": JEFF_CARD,
+        "note": "its own fine-tuning data is not stated",
+    },
+    {
+        "key": "jeff-0846a-studio",
+        "model": "jeff PHerc. 0846A Submission 8 Studio fine-tune",
+        "profiles": ["studio@jeff-0846a-sub8", "studio@jeff-0846a-sub8-s32"],  # -s32: same checkpoint, stride 32
+        "fine_tuned_from": None,
+        "start_weights": "unidentified (a Studio multi-scroll checkpoint; the card links the repository, not a file)",
+        "training_scrolls": {"scrolls": [], "complete": False, "source": JEFF_CARD},
+        "in_sample": [],
+        "held_out": [],
+        "source": JEFF_CARD,
     },
 ]
 
