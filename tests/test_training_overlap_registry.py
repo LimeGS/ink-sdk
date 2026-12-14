@@ -31,3 +31,11 @@ def test_new_registry_entries_keep_segment_flags_honest():
     assert lookup_profile("ink_9um@argus-v2", "PHerc0139", "w050")["status"] is None  # selection only
     assert lookup_profile("ink_9um@jeff-0846a-sub8", "PHerc0846A", "w010")["status"] is True
     assert lookup_profile("ink_9um@rectina-m4", "PHerc0841", "w00")["status"] is False
+
+
+def test_s32_studio_profiles_share_their_parents_entry():
+    # the -s32 profiles (#49) run the same checkpoint as the stride-64 ones, so they share lineage and training data
+    for base in ("studio@softloss-20261023", "studio@jeff-0846a-sub8"):
+        parent, s32 = lookup_profile(base, "PHerc0211", "w001"), lookup_profile(base + "-s32", "PHerc0211", "w001")
+        assert s32["model"] == parent["model"] and s32["model"] is not None
+        assert s32["status"] == parent["status"] and s32["lineage"] == parent["lineage"]

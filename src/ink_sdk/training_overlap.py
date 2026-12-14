@@ -458,7 +458,7 @@ BUILTIN: list[dict] = [
     {
         "key": "studio-softloss",
         "model": "Studio multi-scroll CPT + soft loss (2026-10-23)",
-        "profiles": ["studio@softloss-20261023"],
+        "profiles": ["studio@softloss-20261023", "studio@softloss-20261023-s32"],  # -s32: same checkpoint, stride 32
         "fine_tuned_from": "studio-epoch9",
         "training_scrolls": {"scrolls": ["PHerc0814", "PHerc0841", "PHerc0009B", "PHercParis4", "PHerc0172",
                                          "PHerc0139", "PHerc1667", "PHerc0500P2", "PHercMAN5", "PHerc0343P"],
@@ -493,7 +493,7 @@ BUILTIN: list[dict] = [
     {
         "key": "jeff-0846a-studio",
         "model": "jeff PHerc. 0846A Submission 8 Studio fine-tune",
-        "profiles": ["studio@jeff-0846a-sub8"],
+        "profiles": ["studio@jeff-0846a-sub8", "studio@jeff-0846a-sub8-s32"],  # -s32: same checkpoint, stride 32
         "fine_tuned_from": None,
         "start_weights": "unidentified (a Studio multi-scroll checkpoint; the card links the repository, not a file)",
         "training_scrolls": {"scrolls": [], "complete": False, "source": JEFF_CARD},
