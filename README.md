@@ -253,6 +253,33 @@ depth windows, so a battery cell and a single `infer` on the same input report t
 
 ### Ink in 3D: reserved-region check
 
+#### Quick start for Ink in 3D entrants
+
+```bash
+ink-sdk ink3d-check --regions examples/ink3d_regions_example.json
+```
+
+The example file is illustrative only and holds public coordinate metadata, not scroll data. It prints one
+line per region (the command exits 1 because the file includes an overlap on purpose):
+
+```text
+clear                      PHerc1447   20260928183143-w058          z 11004..14497 leaves 1700 slices before the reserved range z >= 16198 of 20250521151220
+overlap (reserved region)  PHerc0800   20250521135224               z 17000..17499 reaches the reserved range z >= 16198 of 20250521135224
+clear                      PHerc0139                                PHerc0139 is not a Grand Prize scroll: no reserved region
+unknown                    PHerc1447                                PHerc1447 is a Grand Prize scroll and the region has no coordinates: treat it as reserved until its z-range is given
+unknown                    PHerc1203   20260319130212               coordinates are on volume 20260319130212, not the listed volume 20250820131727, and no catalog was given: the same physical region in another scan needs a registration
+```
+
+- `clear`: the scroll is not a Grand Prize scroll, or the region's z-range ends below the reserved start.
+- `overlap (reserved region)`: the region's z-range reaches `z >= floor(2·Z/3)` of the listed volume.
+- `unknown`: not enough information to decide (no coordinates or volume id, or coordinates on another scan
+  with no published registration). It is never reported as `clear`.
+
+To check your own list, copy the example file and replace its rows with one row per training region: `scroll`,
+the `volume_id` the coordinates are in, and either `z_range` (`[z0, z1]`, half-open), `bbox_xyz` (as in a
+tifxyz `meta.json`) or `tifxyz_meta` (the path to that `meta.json`, relative to the list file). A CSV with a
+header row and the same columns works too. Add `--json` for the full report, including the limits of the check.
+
 The [3D Ink Detection Prize](https://scrollprize.org/prizes) (section "3D Ink Detection Prize";
 [announcement](https://scrollprize.substack.com/p/ink-in-3d-a-150k-prize-for-the-holiday)) evaluates on the
 highest-z third of each 8–9 µm volume listed under the 2027 Grand Prize, "plus any other scan, at any

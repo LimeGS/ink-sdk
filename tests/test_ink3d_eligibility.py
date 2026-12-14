@@ -193,3 +193,22 @@ def test_cli_exit_codes_and_json(tmp_path):
     assert report["regions"]["status"] is False and report["profiles"][0]["status"] is False
     assert report["rules"] == RULES_URL and report["limits"]
     assert runner.invoke(app, ["ink3d-check", "--all-profiles"]).exit_code == 0
+
+
+def test_example_regions_file_parses_and_gives_expected_verdicts():
+    from pathlib import Path
+
+    example = Path(__file__).resolve().parents[1] / "examples" / "ink3d_regions_example.json"
+    regions = read_regions(example)
+    assert len(regions) == 5
+    result = check_regions(regions)
+    assert [v["flag"] for v in result["regions"]] == [
+        "clear", "overlap (reserved region)", "clear", "unknown", "unknown",
+    ]
+    w058 = result["regions"][0]
+    assert w058["region"]["scroll"] == "PHerc1447" and w058["z_in_listed_volume"] == [11004, 14498]
+    assert w058["margin_slices"] == 1700
+    run = runner.invoke(app, ["ink3d-check", "--regions", str(example)])
+    assert run.exit_code == 1  # the example includes an overlap on purpose
+    assert run.output.count("overlap (reserved region)") == 1
+    assert run.output.count("unknown") >= 2
