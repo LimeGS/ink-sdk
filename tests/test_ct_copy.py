@@ -3,6 +3,7 @@ from __future__ import annotations
 import functools
 import http.server
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -118,8 +119,16 @@ def test_resumes_and_refuses_to_mix_arrays(tmp_path):
     _source(tmp_path / "source.zarr")
     mesh = _mesh(tmp_path / "mesh")
     first = copy_ct_for_mesh(mesh, tmp_path / "ct.zarr", source=str(tmp_path / "source.zarr"), margin=4)
+    # Backdate level 0 so that any rewrite shows up, even on a file system with coarse timestamps.
+    level0 = [f for f in (tmp_path / "ct.zarr" / "0").rglob("*") if f.is_file()]
+    for f in level0:
+        os.utime(f, ns=(10**18, 10**18))
     again = copy_ct_for_mesh(mesh, tmp_path / "ct.zarr", source=str(tmp_path / "source.zarr"), margin=4)
     assert first["bytes_copied"] > 0 and again["bytes_copied"] == 0
+    # a complete copy run again leaves level 0 untouched, so the render cache still hits
+    assert {f: f.stat().st_mtime_ns for f in (tmp_path / "ct.zarr" / "0").rglob("*") if f.is_file()} == {
+        f: 10**18 for f in level0
+    }
     zarr.open_array(str(tmp_path / "other.zarr"), mode="w", zarr_format=2, shape=(8, 8, 8), chunks=CHUNKS, dtype="u1")
     with pytest.raises(ValidationError, match="different array"):
         copy_ct_for_mesh(mesh, tmp_path / "ct.zarr", source=str(tmp_path / "other.zarr"))

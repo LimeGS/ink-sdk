@@ -182,6 +182,32 @@ def write_json(path: Path, value: Any) -> None:
     )
 
 
+def source_identity(source: Path) -> list:
+    """Resolved path plus the name, size and mtime of every file under it (not the file contents).
+
+    A zarr directory keeps its own mtime when a renderer rewrites the chunks in its level subdirectories, so the
+    directory's stat alone would let a re-rendered surface volume hit the cache of the previous render.
+    """
+    try:
+        resolved = str(source.resolve())
+        if not source.is_dir():
+            stat = source.stat()
+            return [resolved, stat.st_size, stat.st_mtime_ns]
+        files = []
+        for directory, _, names in os.walk(source):
+            for name in names:
+                path = os.path.join(directory, name)
+                try:
+                    stat = os.stat(path)
+                except OSError:  # renamed away mid-walk, or a dangling link: skip it, not the whole identity
+                    continue
+                files.append((os.path.relpath(path, source), stat.st_size, stat.st_mtime_ns))
+        files.sort()
+        return [resolved, len(files), hashlib.sha256(json.dumps(files).encode("utf-8")).hexdigest()]
+    except OSError:
+        return [str(source)]
+
+
 def ct_preflight(path: Path) -> dict[str, Any]:
     """Validate the exact level-0 OME-Zarr contract used by the renderer."""
     path = Path(path)
