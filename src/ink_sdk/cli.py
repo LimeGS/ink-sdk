@@ -404,7 +404,8 @@ def infer(
     resample_from_um: Optional[float] = typer.Option(None, "--resample-from-um"),
     villa_parent_roi: bool = typer.Option(
         False, "--villa-parent-roi",
-        help="Reader V3: declare --surface-volume a complete native parent Zarr and pass --roi to VILLA.",
+        help="For ink_9um@reader-v3 or ink_9um@jeff-0846a-sub8, declare --surface-volume "
+             "a complete native parent Zarr and pass --roi to VILLA.",
     ),
     amp: Optional[str] = typer.Option(None, "--amp", help="Override bf16/fp16/default/fp32."),
     batch: Optional[int] = typer.Option(
