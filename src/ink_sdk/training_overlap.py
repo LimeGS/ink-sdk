@@ -126,6 +126,32 @@ JEFF_CARD = (
     "PHerc. 0846A weighted 4x' (the other nine are not named); v8in fine-tuned from Prodigle/pherc0306b-ink-ahn; "
     "studio from the Studio multi-scroll repository (file not named)"
 )
+READER_V3_CONFIG = (
+    "training config embedded in domenicor046/reader-v3 reader-v3.pth (sha256 ea405417..., the "
+    "ink_9um@reader-v3 pin): 13 dataset groups, 99 segments; its 70 native segments are exactly the manifest of "
+    "domenicor046/reader-v2-labels. Its start checkpoint (v2ctx_v2_256_long256/train/ckpt_030000.pth) is not public"
+)
+ARGUS_PREP = (
+    "ruiconte/ink-swarm @0adb666f, native_v2_prep.py (https://github.com/ruiconte/ink-swarm): VAL = "
+    "20260302000001-w050, 20250511200236, 20250925212701; 'keep = [b for b in blocks if rng.random() < frac] or "
+    "blocks[:1]', so every other segment with supervised blocks gives at least one training block"
+)
+JEFF_CONFIG = (
+    "training config embedded in pscamillo/jeff-0846a-submission-8 readerv3_001000.pth (sha256 7b78270e..., the "
+    "ink_9um@jeff-0846a-sub8 pin): 10 dataset groups, 150 segments on PHerc0846A, 0343, 0009B, 1447, 0841, 0172, "
+    "0139, 0500P2 and 0306B"
+)
+STUDIO_CPT_README = (
+    "Studio multi-scroll CPT README, priyankaranke/vesuvius-studio-multiscroll-cpt studio-multiscroll-cpt-20261023 "
+    "(https://github.com/priyankaranke/vesuvius-studio-multiscroll-cpt): 'Evaluation | every 2,000 updates: PHerc0211 "
+    "held-out AP'; 'at peak LR 1e-4 the step-2,000 evaluation dipped (PHerc0211 0.795, holdout 0.734) ... so from "
+    "update 2,167 the peak LR is 6e-5 with an EMA'; 'No PHerc0211 pixel was used for training'"
+)
+STUDIO_SOFTLOSS_README = (
+    "Studio soft-loss README, priyankaranke/vesuvius-studio-multiscroll-cpt studio-softloss-20261023 "
+    "(https://github.com/priyankaranke/vesuvius-studio-multiscroll-cpt): 'evaluation every 1,000', PHerc0211 AP at "
+    "1k/2k/3k; 'without losing PHerc0211 ranking'"
+)
 PHERC1447_META = (
     "public tifxyz meta.json bbox of PHerc1447 20260928183143-w058 and 20260928183144-w060 on volume 20250521151220 "
     "(https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/PHerc1447/segments/<id>-<w>/mesh/"
@@ -259,6 +285,188 @@ HELD_0841_R = _held_scroll("PHerc0841", BASIS_STATED, _CONTROL, RECTINA_M4_CARD)
 HELD_1447_R = _held_scroll("PHerc1447", BASIS_STATED, _CONTROL, RECTINA_M4_CARD)
 HELD_0211_S = _held_scroll("PHerc0211", BASIS_STATED, "'PHerc0211 is excluded from training' (README)", STUDIO_README)
 
+
+# Reader V3 training list: the 13 dataset groups (99 segments) of the config embedded in reader-v3.pth.
+# The 70 native segments of groups 7-12 are exactly the manifest of domenicor046/reader-v2-labels.
+# The PHerc0139 label cases are mapped to public segments through _P0139 (label w016 = public w029,
+# w017 = w030, w028 = w044, w029 = w045). The aligned 1667 / Paris 4 / 0814 cases keep their label
+# case names, so they match label case names only.
+_RV3_ALIGNED = "label case in the Reader V3 embedded training config (aligned ink_9um labels)"
+_RV3_PSEUDO = "label case in the Reader V3 embedded training config (pseudo-label group)"
+_RV3_NATIVE9 = "native 9 um PHerc0139 entry in the Reader V3 embedded training config"
+_RV3_V2LABELS = "native segment in the Reader V3 embedded training config (= domenicor046/reader-v2-labels manifest)"
+_READER_V3_TRAIN = [
+    # group 0: 0139, 6 segments, ink9um/labels/aligned-scrollprizeorg-21slices
+    _seg("w029", evidence=_RV3_ALIGNED),
+    _seg("w035", evidence=_RV3_ALIGNED),
+    _seg("w039", evidence=_RV3_ALIGNED),
+    _seg("w040", evidence=_RV3_ALIGNED),
+    _seg("w041", evidence=_RV3_ALIGNED),
+    _seg("w043", evidence=_RV3_ALIGNED),
+    # group 1: 0139, 3 segments, pseudo/aligned-scrollprizeorg-21slices
+    _seg("w030", evidence=_RV3_PSEUDO),
+    _seg("w044", evidence=_RV3_PSEUDO),
+    _seg("w045", evidence=_RV3_PSEUDO),
+    # group 2: 1667, 4 segments, ink9um/labels/aligned-scrollprizeorg-21slices
+    {"scroll": "PHerc1667", "label_case": "pherc1667-w013", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "label_case": "pherc1667-w018", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "label_case": "pherc1667-w023", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "label_case": "pherc1667-w031", "evidence": _RV3_ALIGNED},
+    # group 3: 1667, 2 segments, pseudo/aligned-scrollprizeorg-21slices
+    {"scroll": "PHerc1667", "label_case": "pherc1667-w028", "evidence": _RV3_PSEUDO},
+    {"scroll": "PHerc1667", "label_case": "pherc1667-w029", "evidence": _RV3_PSEUDO},
+    # group 4: Paris4, 8 segments, ink9um/labels/aligned-scrollprizeorg-21slices
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w00", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w01", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w02", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w03", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w05", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w06", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w07", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "label_case": "phercparis4-w09", "evidence": _RV3_ALIGNED},
+    # group 5: 0814, 1 segments, pseudo/aligned-scrollprizeorg-21slices
+    {"scroll": "PHerc0814", "label_case": "pherc0814-46527", "evidence": _RV3_PSEUDO},
+    # group 6: 0139, 5 segments, ink9um/labels/native9-scrollprizeorg-21slices
+    _seg("w035", evidence=_RV3_NATIVE9),
+    _seg("w039", evidence=_RV3_NATIVE9),
+    _seg("w040", evidence=_RV3_NATIVE9),
+    _seg("w041", evidence=_RV3_NATIVE9),
+    _seg("w044", evidence=_RV3_NATIVE9),
+    # group 7: 0009B, 14 segments, p009b/labels
+    {"scroll": "PHerc0009B", "segment_id": "20250510172804", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250511200236", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919064353", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919123506", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919124722", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919124917", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919125302", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919125605", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919130642", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919131352", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919131642", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919132115", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919135433", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0009B", "segment_id": "20250919135915", "evidence": _RV3_V2LABELS},
+    # group 8: 0139, 20 segments, v2/0139/labels
+    {"scroll": "PHerc0139", "segment_id": "20250108000000", "public_w": "w025", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20250108000001", "public_w": "w026", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20250108000002", "public_w": "w027", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20250108000003", "public_w": "w028", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20250108000005", "public_w": "w030", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20250223000000", "public_w": "w059", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20251226000000", "public_w": "w055", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260112000000", "public_w": "w043", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260115000001", "public_w": "w056", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260126000000", "public_w": "w045", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260127000000", "public_w": "w057", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260130000000", "public_w": "w031", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260203000000", "public_w": "w032", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260206000000", "public_w": "w042", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260206000002", "public_w": "w054", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260210000000", "public_w": "w058", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260219000000", "public_w": "w033", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260219000001", "public_w": "w048", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260227000000", "public_w": "w052", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0139", "segment_id": "20260302000001", "public_w": "w050", "evidence": _RV3_V2LABELS},
+    # group 9: 0814, 8 segments, v2/0814/labels
+    {"scroll": "PHerc0814", "segment_id": "20250925161630", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250925182632", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250925204843", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250925212701", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250925222237", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250926051122", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250926165636", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0814", "segment_id": "20250926203608", "evidence": _RV3_V2LABELS},
+    # group 10: 0500P2, 18 segments, v2/0500P2/labels
+    {"scroll": "PHerc0500P2", "segment_id": "20250609204953", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611132918", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611133823", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611134135", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611153340", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611153346", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611153347", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611154256", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611161023", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611161415", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611170257", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611171318", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611171745", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611172135", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611173014", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250628074500", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250716055227", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0500P2", "segment_id": "20250716055228", "evidence": _RV3_V2LABELS},
+    # group 11: 0343P, 6 segments, v2/0343P/labels
+    {"scroll": "PHerc0343P", "segment_id": "20250511003658", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0343P", "segment_id": "20250902170435", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0343P", "segment_id": "20250902170441", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0343P", "segment_id": "20250902170447", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0343P", "segment_id": "20250902171202", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0343P", "segment_id": "20250902171204", "evidence": _RV3_V2LABELS},
+    # group 12: 0172, 4 segments, v2/0172/labels
+    {"scroll": "PHerc0172", "segment_id": "20250917143559", "public_w": "w062", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0172", "segment_id": "20250926112011", "public_w": "w078", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0172", "segment_id": "20250926113336", "public_w": "w079", "evidence": _RV3_V2LABELS},
+    {"scroll": "PHerc0172", "segment_id": "20250926114310", "public_w": "w080", "evidence": _RV3_V2LABELS},
+]
+
+
+# jeff's Reader V3 fine-tune: the 10 dataset groups (150 segments) of the config embedded in readerv3_001000.pth.
+# PHerc0846A (16 + 121 segments) stays covered by the scroll-wide entry from the card.
+_JEFF_READER_SEGMENTS = [
+    # group 0: 0846A, 16 segments
+    ("PHerc0846A", "20260927134931"), ("PHerc0846A", "20261012073246"), ("PHerc0846A", "20261012065813"), ("PHerc0846A", "20261012065817"), ("PHerc0846A", "20261012065819"), ("PHerc0846A", "20261012065821"),
+    ("PHerc0846A", "20261012065823"), ("PHerc0846A", "20261029120001"), ("PHerc0846A", "20261029120002"), ("PHerc0846A", "20261029120003"), ("PHerc0846A", "20261029120004"), ("PHerc0846A", "20261029130001"),
+    ("PHerc0846A", "20261029130002"), ("PHerc0846A", "20260921094415"), ("PHerc0846A", "20261118030001"), ("PHerc0846A", "20261118030002"),
+    # group 1: 0343, 1 segments
+    ("PHerc0343", "20261007000000"),
+    # group 2: 0009B, 4 segments
+    ("PHerc0009B", "20250919125754"), ("PHerc0009B", "20250919132115"), ("PHerc0009B", "20250919130642"), ("PHerc0009B", "20250510172639"),
+    # group 3: 1447, 1 segments
+    ("PHerc1447", "20260930144760"),
+    # group 4: 0841, 2 segments
+    {"scroll": "PHerc0841", "segment_id": "20260220213127", "public_w": "w00"},
+    ("PHerc0841", "20260221022814"),
+    # group 5: 0172, 1 segments
+    {"scroll": "PHerc0172", "segment_id": "20251112000002", "public_w": "w087"},
+    # group 6: 0139, 1 segments
+    {"scroll": "PHerc0139", "segment_id": "20260108000000", "public_w": "w041"},
+    # group 7: 0500P2, 2 segments
+    ("PHerc0500P2", "20250825181859"), ("PHerc0500P2", "20250825181917"),
+    # group 8: 0306B, 1 segments
+    ("PHerc0306B", "20261104000001"),
+    # group 9: 0846Ax, 121 segments
+    ("PHerc0846A", "20261118010001"), ("PHerc0846A", "20261118010002"), ("PHerc0846A", "20261118010003"), ("PHerc0846A", "20261118010004"), ("PHerc0846A", "20261118010005"), ("PHerc0846A", "20261118010006"),
+    ("PHerc0846A", "20261118010007"), ("PHerc0846A", "20261118010008"), ("PHerc0846A", "20261118010009"), ("PHerc0846A", "20261118010010"), ("PHerc0846A", "20261118010011"), ("PHerc0846A", "20261118010012"),
+    ("PHerc0846A", "20261118010013"), ("PHerc0846A", "20261118010014"), ("PHerc0846A", "20261118010015"), ("PHerc0846A", "20261118010016"), ("PHerc0846A", "20261118010017"), ("PHerc0846A", "20261118010018"),
+    ("PHerc0846A", "20261118010019"), ("PHerc0846A", "20261118010020"), ("PHerc0846A", "20261118010021"), ("PHerc0846A", "20261118010022"), ("PHerc0846A", "20261118010023"), ("PHerc0846A", "20261118010024"),
+    ("PHerc0846A", "20261118010025"), ("PHerc0846A", "20261118010026"), ("PHerc0846A", "20261118010027"), ("PHerc0846A", "20261118010028"), ("PHerc0846A", "20261118010029"), ("PHerc0846A", "20261118010030"),
+    ("PHerc0846A", "20261118010031"), ("PHerc0846A", "20261118010032"), ("PHerc0846A", "20261118010033"), ("PHerc0846A", "20261118010034"), ("PHerc0846A", "20261118010035"), ("PHerc0846A", "20261118010036"),
+    ("PHerc0846A", "20261118010037"), ("PHerc0846A", "20261118010039"), ("PHerc0846A", "20261118010040"), ("PHerc0846A", "20261118010041"), ("PHerc0846A", "20261118010042"), ("PHerc0846A", "20261118010043"),
+    ("PHerc0846A", "20261118010044"), ("PHerc0846A", "20261118010045"), ("PHerc0846A", "20261118010046"), ("PHerc0846A", "20261118010047"), ("PHerc0846A", "20261118010048"), ("PHerc0846A", "20261118010049"),
+    ("PHerc0846A", "20261118010050"), ("PHerc0846A", "20261118010051"), ("PHerc0846A", "20261118010052"), ("PHerc0846A", "20261118010053"), ("PHerc0846A", "20261118010054"), ("PHerc0846A", "20261118010055"),
+    ("PHerc0846A", "20261118020001"), ("PHerc0846A", "20261118020002"), ("PHerc0846A", "20261118020003"), ("PHerc0846A", "20261118020004"), ("PHerc0846A", "20261118020005"), ("PHerc0846A", "20261118020006"),
+    ("PHerc0846A", "20261118020007"), ("PHerc0846A", "20261118020008"), ("PHerc0846A", "20261118020009"), ("PHerc0846A", "20261118020010"), ("PHerc0846A", "20261118020011"), ("PHerc0846A", "20261118020012"),
+    ("PHerc0846A", "20261118020013"), ("PHerc0846A", "20261118020014"), ("PHerc0846A", "20261118020015"), ("PHerc0846A", "20261118020016"), ("PHerc0846A", "20261118020017"), ("PHerc0846A", "20261118020018"),
+    ("PHerc0846A", "20261118020019"), ("PHerc0846A", "20261118020020"), ("PHerc0846A", "20261118020021"), ("PHerc0846A", "20261118020022"), ("PHerc0846A", "20261118020023"), ("PHerc0846A", "20261118020024"),
+    ("PHerc0846A", "20261118020025"), ("PHerc0846A", "20261118020026"), ("PHerc0846A", "20261118020027"), ("PHerc0846A", "20261118020028"), ("PHerc0846A", "20261118020029"), ("PHerc0846A", "20261118020030"),
+    ("PHerc0846A", "20261118020031"), ("PHerc0846A", "20261118020032"), ("PHerc0846A", "20261118020033"), ("PHerc0846A", "20261118020034"), ("PHerc0846A", "20261118020035"), ("PHerc0846A", "20261118020036"),
+    ("PHerc0846A", "20261118020037"), ("PHerc0846A", "20261118020038"), ("PHerc0846A", "20261118020039"), ("PHerc0846A", "20261118020040"), ("PHerc0846A", "20261118020041"), ("PHerc0846A", "20261118020042"),
+    ("PHerc0846A", "20261118020043"), ("PHerc0846A", "20261118020044"), ("PHerc0846A", "20261118020045"), ("PHerc0846A", "20261118020046"), ("PHerc0846A", "20261118020047"), ("PHerc0846A", "20261118040001"),
+    ("PHerc0846A", "20261118040002"), ("PHerc0846A", "20261118040003"), ("PHerc0846A", "20261118040004"), ("PHerc0846A", "20261118040005"), ("PHerc0846A", "20261118040006"), ("PHerc0846A", "20261118040007"),
+    ("PHerc0846A", "20261118040008"), ("PHerc0846A", "20261118040009"), ("PHerc0846A", "20261118040010"), ("PHerc0846A", "20261118040011"), ("PHerc0846A", "20261118040012"), ("PHerc0846A", "20261118040013"),
+    ("PHerc0846A", "20261118040014"), ("PHerc0846A", "20261118040015"), ("PHerc0846A", "20261118040016"), ("PHerc0846A", "20261118040017"), ("PHerc0846A", "20261118040018"), ("PHerc0846A", "20261118040019"),
+    ("PHerc0846A", "20261118040020"),
+]
+_JEFF_READER_TRAIN = [
+    {"scroll": "PHerc0846A", "segment_id": "*", "evidence": "PHerc. 0846A weighted 4x (card)"},
+] + [
+    s if isinstance(s, dict) else {"scroll": s[0], "segment_id": s[1]}
+    for s in _JEFF_READER_SEGMENTS
+]
+for _s in _JEFF_READER_TRAIN[1:]:
+    _s.setdefault("evidence", "segment in the training config embedded in readerv3_001000.pth")
+
 # Exact ink-sdk profile ids only. ``fine_tuned_from`` names the ``key`` of the entry whose
 # weights the checkpoint started from; ``start_weights`` says what is known about the start
 # when there is no such entry. ``complete`` is True only when the training list of this model
@@ -359,12 +567,15 @@ BUILTIN: list[dict] = [
         "model": "domenicor046/reader-v3",
         "profiles": ["ink_9um@reader-v3"],
         "fine_tuned_from": None,
-        "start_weights": "unidentified (the card names neither its start weights nor its training list)",
-        "training_scrolls": {"scrolls": [], "complete": False, "source": READER_V3_CARD},
-        "in_sample": [],
+        "start_weights": "unidentified (the start checkpoint v2ctx_v2_256_long256/train/ckpt_030000.pth is not public)",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc1667", "PHercParis4", "PHerc0814", "PHerc0009B",
+                                         "PHerc0500P2", "PHerc0343P", "PHerc0172"], "complete": False,
+                             "source": READER_V3_CONFIG},
+        "in_sample": _READER_V3_TRAIN,
         "held_out": [],
-        "source": READER_V3_CARD,
-        "note": "lineage root for Argus and jeff's reader; no training list recorded",
+        "source": READER_V3_CONFIG,
+        "note": "lineage root for Argus and jeff's reader; the list of this stage is recorded, but its start "
+                "checkpoint is not public, so a segment that is not listed stays unknown",
     },
     {
         "key": "reader-v4",
@@ -418,13 +629,22 @@ BUILTIN: list[dict] = [
                                          "PHerc0172", "PHerc1667", "PHercParis4"], "complete": True,
                              "source": ARGUS_V3_CARD},
         "in_sample": [],
+        "selection": [
+            {"scroll": "PHerc0139", "public_w": "w050", "evidence": "checkpoint selection (VAL in native_v2_prep.py)",
+             "source": ARGUS_PREP},
+            {"scroll": "PHerc0009B", "segment_id": "20250511200236",
+             "evidence": "checkpoint selection (VAL in native_v2_prep.py)", "source": ARGUS_PREP},
+            {"scroll": "PHerc0814", "segment_id": "20250925212701",
+             "evidence": "checkpoint selection (VAL in native_v2_prep.py)", "source": ARGUS_PREP},
+        ],
         "held_out": [
             HELD_0841_A3,
             HELD_1447_A3,
         ],
         "source": ARGUS_V3_CARD,
         "note": "four fine-tunes on random block shares of the native segments, the fourth also on 2.4 um renders; "
-                "segments are not listed one by one",
+                "segments are not listed one by one. VAL is a module constant shared by all runs, so the three "
+                "selection segments are the same as Argus V2's; all 70 native segments are in the Reader V3 list",
     },
     {
         "key": "rectina-m4",
@@ -464,20 +684,32 @@ BUILTIN: list[dict] = [
                                          "PHerc0139", "PHerc1667", "PHerc0500P2", "PHercMAN5", "PHerc0343P"],
                              "complete": False, "source": STUDIO_README},
         "in_sample": [],
-        "held_out": [HELD_0211_S],
+        "selection": [
+            {"scroll": "PHerc0211", "segment_id": "*",
+             "evidence": "evaluated every 2,000 updates (CPT) and every 1,000 updates (soft loss); no PHerc0211 pixel "
+                         "was used for training, but the PHerc0211 evaluation motivated the LR/EMA change at update 2,167",
+             "source": STUDIO_CPT_README + "; " + STUDIO_SOFTLOSS_README},
+        ],
+        "held_out": [],
         "source": STUDIO_README,
-        "note": "'twelve other scroll groups': the README names only some of them, so the list is partial",
+        "note": "'twelve other scroll groups': the README names only some of them, so the list is partial. "
+                "PHerc0211 was excluded from training but used for evaluation during training (development use), "
+                "so it is recorded as selection, not held out",
     },
     {
         "key": "jeff-0846a-reader",
         "model": "jeff PHerc. 0846A Submission 8 Reader V3 fine-tune",
         "profiles": ["ink_9um@jeff-0846a-sub8"],
         "fine_tuned_from": "reader-v3",
-        "training_scrolls": {"scrolls": ["PHerc0846A"], "complete": False, "source": JEFF_CARD},
-        "in_sample": [{"scroll": "PHerc0846A", "segment_id": "*", "evidence": "PHerc. 0846A weighted 4x (card)"}],
+        "training_scrolls": {"scrolls": ["PHerc0846A", "PHerc0343", "PHerc0009B", "PHerc1447", "PHerc0841",
+                                         "PHerc0172", "PHerc0139", "PHerc0500P2", "PHerc0306B"],
+                             "complete": False, "source": JEFF_CONFIG},
+        "in_sample": _JEFF_READER_TRAIN,
         "held_out": [],
-        "source": JEFF_CARD,
-        "note": "nine of the ten training scrolls are not named",
+        "source": JEFF_CONFIG + "; " + JEFF_CARD,
+        "note": "the embedded config names all ten groups; PHerc1447 20260930144760, PHerc0306B 20261104000001 and "
+                "PHerc0343 20261007000000 are not in the open-data bucket or the catalog, so only their scroll is "
+                "known. Its start checkpoint is jeff's own mix28_ps6_s1 run, which is not public",
     },
     {
         "key": "jeff-0846a-v8in",

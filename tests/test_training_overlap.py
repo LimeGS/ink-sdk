@@ -78,8 +78,12 @@ def test_v8in_held_out_on_w030_ahn_stays_unknown():
 
 
 def test_unlisted_profile_is_unknown():
-    assert lookup_profile(READER, paths=[W030_PATH])["status"] is None
+    # Reader V3's embedded training config lists PHerc0139 w030 (public 20250108000005)
+    reader = lookup_profile(READER, paths=[W030_PATH])
+    assert reader["status"] is True and reader["seen_by"] == "checkpoint"
     assert lookup_profile(CANON, paths=[W030_PATH])["status"] is None
+    # not listed, and Reader V3's start checkpoint is not public: stays unknown
+    assert lookup_profile(READER, "PHerc0841", "w00")["status"] is None
 
 
 def test_0343p_held_out_only_where_the_evidence_establishes_it():
@@ -397,7 +401,7 @@ def test_battery_dry_run_and_inspect_agree_for_every_listed_profile(tmp_path):
         assert plan["training_overlap"]["status"] is report["training_overlap"][profile.id]["status"]
     assert report["training_overlap"][TRACE]["inherited"] is True
     assert report["training_overlap"][V8IN]["status"] is False
-    assert report["training_overlap"][READER]["status"] is None
+    assert report["training_overlap"][READER]["status"] is True  # PHerc0139 w043 is in Reader V3's list
 
 
 # ---------- a lookup error must not abort a run ----------
