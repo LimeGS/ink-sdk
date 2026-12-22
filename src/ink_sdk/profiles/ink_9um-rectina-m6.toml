@@ -1,0 +1,45 @@
+schema = "ink-sdk.profile.v1"
+id = "ink_9um@rectina-m6"
+adapter = "ink9um"
+family = "surface-volume-2d"
+# Rectina m6 (Giovanni Pellerano / evilaliv3), preview of 2026-12-21: the final stage of the m3/m4 training chain
+# (vesuvius_unet_3d_stem_2d, crop [17, 384, 384]) on 87 segments of 8 scrolls (0139, 0500P2, 0009B, Paris4, 0814, 1667,
+# 0343P, 0172). Weights only. The author reads it with his own slow protocol; this profile runs the checkpoint through
+# the standard ink9um lane (one 17-layer window, Hann blend), so its maps are not the author's maps.
+# The card gives no scale range, stride or depth order: scale, overlap and direction follow the rectina-m4 profile.
+
+[source]
+repo = "evilaliv3/rectina"
+revision = "237afe255f8bc31ba10c8e8b2f751cba47ba4b70"
+upstream = "ScrollPrize/villa"
+upstream_revision = "3ea17f54a9b3d5fd1aaf73e1d2c8386dbaa9f30e"
+url = "https://huggingface.co/evilaliv3/rectina/tree/main/m6"
+license = "MIT"
+
+[checkpoint]
+path = "rectina/m6/ckpt_020000.pth"
+upstream_path = "m6/ckpt_020000.pth"
+sha256 = "586d06892d9967f86d78ca45d57f648c519e1f26cc1139633032d21ff03839b7"
+bytes = 138357833
+
+[input]
+kind = "surface-volume"
+family = "surface-volume-2d"
+scale_um = 9.362
+scale_tolerance_um = 0.75
+depth = 17
+normalization = "from-checkpoint"
+tile = 384
+overlap = 0.5
+
+[execution]
+direction = "both"
+blend = "hann"
+batch = 1
+amp = "bf16"
+
+[output]
+primary = "forward"
+# Scores in [0, 1] that rank ink against papyrus; the card says they are not calibrated probabilities.
+no_ink_floor = 0.0
+floor_provenance = "not-declared"

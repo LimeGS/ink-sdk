@@ -14,11 +14,11 @@ family = "surface-volume-2d"
 
 [source]
 repo = "evilaliv3/rectina"
-revision = "2f9eaf043512be4f89d22a3d39804dc55e387585"
+revision = "d8fce155850badd262764ccb4e73889fc083144c"
 upstream = "ScrollPrize/villa"
 upstream_revision = "3ea17f54a9b3d5fd1aaf73e1d2c8386dbaa9f30e"
 url = "https://huggingface.co/evilaliv3/rectina/tree/main/m4"
-license = "CC-BY-NC-4.0"
+license = "MIT"
 
 [checkpoint]
 path = "rectina/m4/ckpt_020000.pth"
