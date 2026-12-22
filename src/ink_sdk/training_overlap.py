@@ -289,8 +289,9 @@ HELD_0211_S = _held_scroll("PHerc0211", BASIS_STATED, "'PHerc0211 is excluded fr
 # Reader V3 training list: the 13 dataset groups (99 segments) of the config embedded in reader-v3.pth.
 # The 70 native segments of groups 7-12 are exactly the manifest of domenicor046/reader-v2-labels.
 # The PHerc0139 label cases are mapped to public segments through _P0139 (label w016 = public w029,
-# w017 = w030, w028 = w044, w029 = w045). The aligned 1667 / Paris 4 / 0814 cases keep their label
-# case names, so they match label case names only.
+# w017 = w030, w028 = w044, w029 = w045). The aligned 1667 / Paris 4 / 0814 cases carry their label
+# case names and the public segment ids from the scrollprize/ink_9um dataset card (via khj1222 on #72);
+# the 1667 cases also carry the public w-number of their public folder.
 _RV3_ALIGNED = "label case in the Reader V3 embedded training config (aligned ink_9um labels)"
 _RV3_PSEUDO = "label case in the Reader V3 embedded training config (pseudo-label group)"
 _RV3_NATIVE9 = "native 9 um PHerc0139 entry in the Reader V3 embedded training config"
@@ -308,24 +309,24 @@ _READER_V3_TRAIN = [
     _seg("w044", evidence=_RV3_PSEUDO),
     _seg("w045", evidence=_RV3_PSEUDO),
     # group 2: 1667, 4 segments, ink9um/labels/aligned-scrollprizeorg-21slices
-    {"scroll": "PHerc1667", "label_case": "pherc1667-w013", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHerc1667", "label_case": "pherc1667-w018", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHerc1667", "label_case": "pherc1667-w023", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHerc1667", "label_case": "pherc1667-w031", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "segment_id": "20240304141531", "label_case": "pherc1667-w013", "public_w": "w013", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "segment_id": "20240304144031", "label_case": "pherc1667-w018", "public_w": "w018", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "segment_id": "20240304161941", "label_case": "pherc1667-w023", "public_w": "w023", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHerc1667", "segment_id": "20251223230000", "label_case": "pherc1667-w031", "public_w": "w031", "evidence": _RV3_ALIGNED},
     # group 3: 1667, 2 segments, pseudo/aligned-scrollprizeorg-21slices
-    {"scroll": "PHerc1667", "label_case": "pherc1667-w028", "evidence": _RV3_PSEUDO},
-    {"scroll": "PHerc1667", "label_case": "pherc1667-w029", "evidence": _RV3_PSEUDO},
+    {"scroll": "PHerc1667", "segment_id": "20251208130119", "label_case": "pherc1667-w028", "public_w": "w028", "evidence": _RV3_PSEUDO},
+    {"scroll": "PHerc1667", "segment_id": "20251212185248", "label_case": "pherc1667-w029", "public_w": "w029", "evidence": _RV3_PSEUDO},
     # group 4: Paris4, 8 segments, ink9um/labels/aligned-scrollprizeorg-21slices
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w00", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w01", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w02", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w03", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w05", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w06", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w07", "evidence": _RV3_ALIGNED},
-    {"scroll": "PHercParis4", "label_case": "phercparis4-w09", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20231016151002", "label_case": "phercparis4-w00", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20230702185753", "label_case": "phercparis4-w01", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20231031143852", "label_case": "phercparis4-w02", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20231106155351", "label_case": "phercparis4-w03", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20231012184424", "label_case": "phercparis4-w05", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20231210121321", "label_case": "phercparis4-w06", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20231007101619", "label_case": "phercparis4-w07", "evidence": _RV3_ALIGNED},
+    {"scroll": "PHercParis4", "segment_id": "20230929220926", "label_case": "phercparis4-w09", "evidence": _RV3_ALIGNED},
     # group 5: 0814, 1 segments, pseudo/aligned-scrollprizeorg-21slices
-    {"scroll": "PHerc0814", "label_case": "pherc0814-46527", "evidence": _RV3_PSEUDO},
+    {"scroll": "PHerc0814", "segment_id": "20260226000000", "label_case": "pherc0814-46527", "evidence": _RV3_PSEUDO},
     # group 6: 0139, 5 segments, ink9um/labels/native9-scrollprizeorg-21slices
     _seg("w035", evidence=_RV3_NATIVE9),
     _seg("w039", evidence=_RV3_NATIVE9),
@@ -410,6 +411,93 @@ _READER_V3_TRAIN = [
     {"scroll": "PHerc0172", "segment_id": "20250926114310", "public_w": "w080", "evidence": _RV3_V2LABELS},
 ]
 
+
+# Studio multi-scroll CPT mixture (mixture.json, 116 rows): the 70 distinct segment ids that are in the
+# open-data bucket, per khj1222 on #72. The other rows are not recorded by segment: 27 older ids from
+# dl.ash2txt.org (Paris 4 14, PHerc0172 13; four Paris 4 ids differ from a bucket id only in the last
+# digit and may be the same surfaces) and 7 rows without a segment id (exposed fragments 1, 2, 3, 5, 6,
+# official-0500p2, official-man5). A segment that is not listed stays unknown.
+_STUDIO_MIXTURE_SEGMENTS = [
+    # PHerc0139, 26 segments
+    {"scroll": "PHerc0139", "segment_id": "20250108000004", "public_w": "w029", "label_case": "pherc0139-w016"},
+    {"scroll": "PHerc0139", "segment_id": "20250108000005", "public_w": "w030", "label_case": "pherc0139-w017"},
+    {"scroll": "PHerc0139", "segment_id": "20260115000000", "public_w": "w044", "label_case": "pherc0139-w028"},
+    {"scroll": "PHerc0139", "segment_id": "20260126000000", "public_w": "w045", "label_case": "pherc0139-w029"},
+    {"scroll": "PHerc0139", "segment_id": "20260317000000", "public_w": "w035", "label_case": "pherc0139-w035"},
+    {"scroll": "PHerc0139", "segment_id": "20260302000000", "public_w": "w039", "label_case": "pherc0139-w039"},
+    {"scroll": "PHerc0139", "segment_id": "20250831000000", "public_w": "w040", "label_case": "pherc0139-w040"},
+    {"scroll": "PHerc0139", "segment_id": "20260108000000", "public_w": "w041", "label_case": "pherc0139-w041"},
+    {"scroll": "PHerc0139", "segment_id": "20260112000000", "public_w": "w043", "label_case": "pherc0139-w043"},
+    {"scroll": "PHerc0139", "segment_id": "20250108000000", "public_w": "w025"},
+    {"scroll": "PHerc0139", "segment_id": "20250108000001", "public_w": "w026"},
+    {"scroll": "PHerc0139", "segment_id": "20250108000002", "public_w": "w027"},
+    {"scroll": "PHerc0139", "segment_id": "20250108000003", "public_w": "w028"},
+    {"scroll": "PHerc0139", "segment_id": "20250223000000", "public_w": "w059"},
+    {"scroll": "PHerc0139", "segment_id": "20251226000000", "public_w": "w055"},
+    {"scroll": "PHerc0139", "segment_id": "20260115000001", "public_w": "w056"},
+    {"scroll": "PHerc0139", "segment_id": "20260127000000", "public_w": "w057"},
+    {"scroll": "PHerc0139", "segment_id": "20260130000000", "public_w": "w031"},
+    {"scroll": "PHerc0139", "segment_id": "20260203000000", "public_w": "w032"},
+    {"scroll": "PHerc0139", "segment_id": "20260206000000", "public_w": "w042"},
+    {"scroll": "PHerc0139", "segment_id": "20260206000002", "public_w": "w054"},
+    {"scroll": "PHerc0139", "segment_id": "20260210000000", "public_w": "w058"},
+    {"scroll": "PHerc0139", "segment_id": "20260219000000", "public_w": "w033"},
+    {"scroll": "PHerc0139", "segment_id": "20260219000001", "public_w": "w048"},
+    {"scroll": "PHerc0139", "segment_id": "20260227000000", "public_w": "w052"},
+    {"scroll": "PHerc0139", "segment_id": "20260302000001", "public_w": "w050"},
+    # PHerc1667, 6 segments
+    {"scroll": "PHerc1667", "segment_id": "20240304141531", "public_w": "w013", "label_case": "pherc1667-w013"},
+    {"scroll": "PHerc1667", "segment_id": "20240304144031", "public_w": "w018", "label_case": "pherc1667-w018"},
+    {"scroll": "PHerc1667", "segment_id": "20240304161941", "public_w": "w023", "label_case": "pherc1667-w023"},
+    {"scroll": "PHerc1667", "segment_id": "20251208130119", "public_w": "w028", "label_case": "pherc1667-w028"},
+    {"scroll": "PHerc1667", "segment_id": "20251212185248", "public_w": "w029", "label_case": "pherc1667-w029"},
+    {"scroll": "PHerc1667", "segment_id": "20251223230000", "public_w": "w031", "label_case": "pherc1667-w031"},
+    # PHercParis4, 11 segments
+    {"scroll": "PHercParis4", "segment_id": "20231016151002", "label_case": "phercparis4-w00"},
+    {"scroll": "PHercParis4", "segment_id": "20230702185753", "label_case": "phercparis4-w01"},
+    {"scroll": "PHercParis4", "segment_id": "20231031143852", "label_case": "phercparis4-w02"},
+    {"scroll": "PHercParis4", "segment_id": "20231106155351", "label_case": "phercparis4-w03"},
+    {"scroll": "PHercParis4", "segment_id": "20231012184424", "label_case": "phercparis4-w05"},
+    {"scroll": "PHercParis4", "segment_id": "20231210121321", "label_case": "phercparis4-w06"},
+    {"scroll": "PHercParis4", "segment_id": "20231007101619", "label_case": "phercparis4-w07"},
+    {"scroll": "PHercParis4", "segment_id": "20230929220926", "label_case": "phercparis4-w09"},
+    {"scroll": "PHercParis4", "segment_id": "20231005123336"},
+    {"scroll": "PHercParis4", "segment_id": "20231022170901"},
+    {"scroll": "PHercParis4", "segment_id": "20231221180251"},
+    # PHerc0172, 4 segments
+    {"scroll": "PHerc0172", "segment_id": "20250917143559", "public_w": "w062"},
+    {"scroll": "PHerc0172", "segment_id": "20250926112011", "public_w": "w078"},
+    {"scroll": "PHerc0172", "segment_id": "20250926113336", "public_w": "w079"},
+    {"scroll": "PHerc0172", "segment_id": "20250926114310", "public_w": "w080"},
+    # PHerc0343P, 5 segments
+    {"scroll": "PHerc0343P", "segment_id": "20250511003658"},
+    {"scroll": "PHerc0343P", "segment_id": "20250902170435"},
+    {"scroll": "PHerc0343P", "segment_id": "20250902170441"},
+    {"scroll": "PHerc0343P", "segment_id": "20250902170447"},
+    {"scroll": "PHerc0343P", "segment_id": "20250902171202"},
+    # PHerc0500P2, 18 segments
+    {"scroll": "PHerc0500P2", "segment_id": "20250609204953"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611132918"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611133823"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611134135"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611153340"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611153346"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611153347"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611154256"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611161023"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611161415"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611170257"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611171318"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611171745"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611172135"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250611173014"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250628074500"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250716055227"},
+    {"scroll": "PHerc0500P2", "segment_id": "20250716055228"},
+]
+_STUDIO_EVIDENCE = "segment id in the Studio multi-scroll CPT mixture.json (open-data bucket id)"
+for _s in _STUDIO_MIXTURE_SEGMENTS:
+    _s.setdefault("evidence", _STUDIO_EVIDENCE)
 
 # jeff's Reader V3 fine-tune: the 10 dataset groups (150 segments) of the config embedded in readerv3_001000.pth.
 # PHerc0846A (16 + 121 segments) stays covered by the scroll-wide entry from the card.
@@ -683,7 +771,7 @@ BUILTIN: list[dict] = [
         "training_scrolls": {"scrolls": ["PHerc0814", "PHerc0841", "PHerc0009B", "PHercParis4", "PHerc0172",
                                          "PHerc0139", "PHerc1667", "PHerc0500P2", "PHercMAN5", "PHerc0343P"],
                              "complete": False, "source": STUDIO_README},
-        "in_sample": [],
+        "in_sample": _STUDIO_MIXTURE_SEGMENTS,
         "selection": [
             {"scroll": "PHerc0211", "segment_id": "*",
              "evidence": "evaluated every 2,000 updates (CPT) and every 1,000 updates (soft loss); no PHerc0211 pixel "
@@ -693,6 +781,9 @@ BUILTIN: list[dict] = [
         "held_out": [],
         "source": STUDIO_README,
         "note": "'twelve other scroll groups': the README names only some of them, so the list is partial. "
+                "The segments recorded are the 70 open-data bucket ids of mixture.json; 27 older "
+                "dl.ash2txt.org ids and 7 rows without a segment id are not recorded, so an unlisted segment "
+                "stays unknown. "
                 "PHerc0211 was excluded from training but used for evaluation during training (development use), "
                 "so it is recorded as selection, not held out",
     },

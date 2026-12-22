@@ -63,3 +63,47 @@ def test_embedded_training_lists_are_recorded():
     assert lookup_profile("ink_9um@reader-v3", "PHerc0139", "w029")["status"] is True
     # Reader v2 stays unknown
     assert lookup_profile("ink_9um@reader-v2-step040000", "PHerc0139", "w030")["status"] is None
+
+
+def test_reader_v3_label_cases_carry_their_public_segment_ids():
+    # the 15 aligned 1667 / Paris 4 / 0814 cases: public ids from the scrollprize/ink_9um dataset card
+    # (listed by khj1222 on #72, checked against the open-data catalog)
+    rv3 = next(e for e in BUILTIN if e["key"] == "reader-v3")["in_sample"]
+    assert len(rv3) == 99
+    assert all(s.get("segment_id") for s in rv3)
+    assert len({s["segment_id"] for s in rv3}) == 91
+    by_case = {s["label_case"]: s for s in rv3 if s.get("label_case")}
+    assert by_case["pherc1667-w013"]["segment_id"] == "20240304141531"
+    assert by_case["phercparis4-w00"]["segment_id"] == "20231016151002"
+    assert by_case["pherc0814-46527"]["segment_id"] == "20260226000000"
+    # public ids and public folders now match, and the label case names still match
+    for profile in ("ink_9um@reader-v3",):
+        assert lookup_profile(profile, "PHerc1667", "20240304141531-w013_20240304141531_flatboi")["status"] is True
+        assert lookup_profile(profile, "PHercParis4", "20231016151002")["status"] is True
+        assert lookup_profile(profile, "PHerc0814", "20260226000000-46527_2um_try2")["status"] is True
+        assert lookup_profile(profile, "PHerc1667", "pherc1667-w013")["status"] is True
+    # inherited by the models fine-tuned from Reader V3
+    for profile in ("ink_9um@argus-v2", "ink_9um@argus-v3", "ink_9um@jeff-0846a-sub8"):
+        hit = lookup_profile(profile, "PHercParis4", "20231016151002")
+        assert hit["status"] is True and hit["inherited"] is True
+    # Reader v2 stays unknown
+    assert lookup_profile("ink_9um@reader-v2-step040000", "PHercParis4", "20231016151002")["status"] is None
+
+
+def test_studio_records_the_open_data_bucket_segments_only():
+    studio = next(e for e in BUILTIN if e["key"] == "studio-softloss")
+    segments = studio["in_sample"]
+    assert len(segments) == 70
+    assert len({s["segment_id"] for s in segments}) == 70
+    assert studio["training_scrolls"]["complete"] is False
+    for profile in ("studio@softloss-20261023", "studio@softloss-20261023-s32"):
+        assert lookup_profile(profile, "PHerc0139", "20250108000000-w025_2025010863")["status"] is True
+        assert lookup_profile(profile, "PHercParis4", "20231022170901")["status"] is True
+        # older dl.ash2txt.org ids, including the four Paris 4 ids that differ from a bucket id
+        # only in the last digit, are not recorded: they stay unknown
+        for legacy in ("20231007101615", "20231012184423", "20231016151000", "20231031143850",
+                       "20230522215721", "20241025145341"):
+            scroll = "PHerc0172" if legacy.startswith("2024") else "PHercParis4"
+            assert lookup_profile(profile, scroll, legacy)["status"] is None
+        # PHerc0211 stays unknown (selection/development use)
+        assert lookup_profile(profile, "PHerc0211", "w001")["status"] is None
