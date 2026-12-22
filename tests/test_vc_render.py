@@ -71,6 +71,7 @@ def test_render_command_and_cache(tmp_path, mesh, ct, monkeypatch):
     rendered = renderer.render(current, current.render, profile, ctx)
     assert rendered.shape_zyx == (68, 8, 8)
     assert rendered.cache_hit is False
+    assert "bundled_renderer_sha256" not in rendered.receipt
     rect = {"x": 19, "y": 7, "width": 8, "height": 8}
     receipt_path = rendered.path / "RENDER_RECEIPT.json"
     receipt = json.loads(receipt_path.read_text())
@@ -93,6 +94,49 @@ def test_render_command_and_cache(tmp_path, mesh, ct, monkeypatch):
     legacy = renderer.render(current, current.render, profile, ctx)
     assert legacy.cache_hit and legacy.receipt.get("canvas_rect") is None
     assert len(log.read_text().splitlines()) == 1
+
+
+def test_apprun_renderer_replacement(tmp_path, mesh, ct, monkeypatch):
+    import os
+
+    import zarr
+
+    if os.name == "nt":
+        pytest.skip("AppRun is a POSIX launcher")
+
+    launcher = tmp_path / "AppRun"
+    launcher.write_text('#!/bin/sh\ntool="$1"\nshift\nexec "$(dirname "$0")/usr/bin/$tool" "$@"\n')
+    launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
+    tools = tmp_path / "usr" / "bin"
+    tools.mkdir(parents=True)
+    tool = _fake_renderer(tools)
+    log = tmp_path / "argv.log"
+    monkeypatch.setenv("FAKE_RENDER_LOG", str(log))
+    profile = get_profile("ink_9um@rectina-m6")
+    ctx = RunContext(renderer=launcher, render_cache=tmp_path / "renders")
+    segment = build_segment(profile=profile, ctx=ctx, tifxyz=mesh, ct=ct, force_render=True)
+    current = with_render_spec(segment, profile, ctx)
+    assert current.render is not None
+    renderer = VcRenderTifxyzRenderer()
+
+    first = renderer.render(current, current.render, profile, ctx)
+    assert renderer.render(current, current.render, profile, ctx).cache_hit
+    before = tool.stat()
+    tool.write_text(FAKE.replace("z + np.arange", "7 + np.arange"))
+    os.utime(tool, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert tool.stat().st_size == before.st_size
+    assert tool.stat().st_mtime_ns == before.st_mtime_ns
+
+    second = renderer.render(current, current.render, profile, ctx)
+    assert not second.cache_hit
+    assert first.path != second.path
+    old_value = zarr.open_group(str(first.path), mode="r")["0"][0, 0, 0].item()
+    new_value = zarr.open_group(str(second.path), mode="r")["0"][0, 0, 0].item()
+    assert new_value == (old_value + 7) % 256
+    assert first.receipt["binary_sha256"] == second.receipt["binary_sha256"]
+    assert first.receipt["bundled_renderer_sha256"] != second.receipt["bundled_renderer_sha256"]
+    assert renderer.render(current, current.render, profile, ctx).cache_hit
+    assert len(log.read_text().splitlines()) == 2
 
 
 @pytest.mark.parametrize(("stdout", "expected"), [
