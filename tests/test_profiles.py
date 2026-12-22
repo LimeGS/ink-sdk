@@ -28,6 +28,7 @@ def test_builtin_profiles_are_exact():
         "v8in@pherc0306b-ahn-s1",
         "v8in@pherc0306b-ahn-s2",
         "ink_9um@rectina-m4",
+        "ink_9um@rectina-m6",
         "studio@softloss-20261023",
         "studio@softloss-20261023-s32",
         "ink_9um@jeff-0846a-sub8",
@@ -119,3 +120,11 @@ def test_argus_v3_profile_is_a_reader_v3_drop_in():
     assert argus.checkpoint.sha256.startswith("2d887d2b")
     assert argus.input.depth == reader.input.depth == 17 and argus.input.tile == 256
     assert argus.output.no_ink_floor == 0.5
+
+
+def test_rectina_m6_profile_follows_m4():
+    m4, m6 = get_profile("ink_9um@rectina-m4"), get_profile("ink_9um@rectina-m6")
+    assert m6.checkpoint.sha256.startswith("586d0689") and m6.checkpoint.upstream_path == "m6/ckpt_020000.pth"
+    assert m6.checkpoint.path != m4.checkpoint.path
+    assert m6.input == m4.input and m6.execution == m4.execution and m6.output == m4.output
+    assert m4.source.license == m6.source.license == "MIT"
