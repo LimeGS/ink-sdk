@@ -140,6 +140,38 @@ def test_a_second_battery_in_the_same_folder_reads_its_own_volume(tmp_path):
     assert np.corrcoef(got.ravel(), expected.ravel())[0, 1] > 0.99
 
 
+def test_windows_of_the_same_model_depth_but_different_pooling_do_not_share_a_file(tmp_path):
+    # At 2.4 um, hecate@9.6um pools Z by 4, so its 16-layer input is cut from 64 source layers. A 2.4 um
+    # profile with depth 16 (one from INK_SDK_PROFILES, say) runs natively on 16 layers. Both cells are
+    # centre 0, step 1, so a window file named by model depth alone hands one profile the other's layers.
+    from types import SimpleNamespace
+
+    from ink_sdk.contracts import RunContext
+    from ink_sdk.io import open_volume_array
+
+    native16 = get_profile("hecate@2.4um")
+    native16 = native16.model_copy(update={"id": "hecate@2.4um-d16",
+                                           "input": native16.input.model_copy(update={"depth": 16})})
+    pooled = get_profile("hecate@9.6um")
+    seen = {}
+
+    class SDK:
+        def infer(self, seg, profile, out_dir, ctx):
+            arr = open_volume_array(seg.surface_volume)
+            seen[profile.id] = (arr.shape[0], int(arr[0, 0, 0]))
+            return SimpleNamespace(primary="forward", receipt={})
+
+    volume = tmp_path / "sv.npy"
+    np.save(volume, np.repeat(np.arange(65, dtype=np.uint8)[:, None, None], 8, 1).repeat(8, 2))
+    for order in ([pooled, native16], [native16, pooled]):
+        seen.clear()
+        report = run_battery(SDK(), volume, 2.399, order, tmp_path / "out", RunContext(device="cpu"),
+                             centres=(0,), steps=(1,), thresholds=(0.5,), thumb_px=8, say=lambda message: None)
+        rows = {r["profile"]: r for r in report["cells"]}
+        assert rows[pooled.id]["layers"] == list(range(0, 64)) and seen[pooled.id] == (64, 0)
+        assert rows[native16.id]["layers"] == list(range(24, 40)) and seen[native16.id] == (16, 24)
+
+
 def test_battery_page_renders_summary_failures_and_escapes(tmp_path):
     from ink_sdk.battery import to_html
 
