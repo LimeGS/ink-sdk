@@ -647,6 +647,15 @@ top-left pixel on the full renderer canvas, before SDK transposition, flips, sca
 The same rectangle is in the Zarr group's `ink_sdk_render` attributes. A null or missing
 field means the coordinates are unknown, including for older cached renders.
 
+Render cache: a native render is reused when its key matches. Besides the render settings, the key covers the renderer binary, the mesh's
+`x/y/z.tif`, `meta.json` and optional `mask.tif` (by content hash), the CT's `0/.zarray`, and level 0's
+file identity: its resolved path plus the name, size and mtime of every file under it, not the chunk bytes.
+Level 0 is walked on every render, cache hits included. Limits: a rewrite that keeps every size and mtime
+(`cp -p`, `rsync -a`, `tar`, or a coarse file-system clock within one tick) and chunks inside a
+symlinked folder nested under level 0 are not detected. The key is taken before the renderer starts, so do
+not run `ct-copy` (or any other writer) on a CT while rendering from it. When in doubt, pass
+`--no-render-cache`, which renders into a fresh temporary cache.
+
 </details>
 
 <details>

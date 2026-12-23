@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import tempfile
 from pathlib import Path
 
@@ -17,7 +16,7 @@ import zarr
 
 from .contracts import PreparedInput, ScalePlan
 from .errors import IncompatibleScaleError, ValidationError
-from .io import open_volume_array, validate_uint8_zyx, write_zarr
+from .io import open_volume_array, source_identity, validate_uint8_zyx, write_zarr
 from .profiles import ModelProfile
 
 # 8.64 -> 9.362 is the only resample Campaign X measured as an opt-in path.
@@ -133,30 +132,7 @@ def crop_roi(volume: np.ndarray, roi: tuple[int, int, int, int] | None) -> np.nd
     return volume[:, y0:y1, x0:x1]
 
 
-def _source_identity(source: Path) -> list:
-    """Path plus the size and mtime of every file under it.
-
-    A zarr directory keeps its own mtime when a renderer rewrites the chunks in its level subdirectories, so the
-    directory's stat alone would let a re-rendered surface volume hit the cache of the previous render.
-    """
-    try:
-        resolved = str(source.resolve())
-        if not source.is_dir():
-            stat = source.stat()
-            return [resolved, stat.st_size, stat.st_mtime_ns]
-        files = []
-        for directory, _, names in os.walk(source):
-            for name in names:
-                path = os.path.join(directory, name)
-                try:
-                    stat = os.stat(path)
-                except OSError:  # renamed away mid-walk, or a dangling link: skip it, not the whole identity
-                    continue
-                files.append((os.path.relpath(path, source), stat.st_size, stat.st_mtime_ns))
-        files.sort()
-        return [resolved, len(files), hashlib.sha256(json.dumps(files).encode("utf-8")).hexdigest()]
-    except OSError:
-        return [str(source)]
+_source_identity = source_identity  # the former private name, kept for existing callers
 
 
 def _cache_key(
@@ -166,7 +142,7 @@ def _cache_key(
     roi: tuple[int, int, int, int] | None,
 ) -> str:
     payload = {
-        "source": _source_identity(source),
+        "source": source_identity(source),
         "profile": profile.id,
         "scale": [plan.source_um, plan.target_um, plan.mode, plan.factors_zyx, plan.resample_from_um],
         "roi": roi,

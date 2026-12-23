@@ -1,12 +1,18 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import stat
 from pathlib import Path
 
+import numpy as np
 import pytest
+import tifffile
+import zarr
 
 from ink_sdk.contracts import RenderSpec, RunContext, Segment
+from ink_sdk.ct_copy import copy_ct_for_mesh
 from ink_sdk.errors import RenderError
 from ink_sdk.registry import get_profile
 from ink_sdk.renderers.vc_render_tifxyz import VcRenderTifxyzRenderer, _canvas_rect
@@ -34,6 +40,10 @@ if a.auto_crop:
 arr = np.empty((a.n, h, w), dtype=np.uint8)
 for z in range(a.n):
     arr[z] = (z + np.arange(h)[:, None] + np.arange(w)[None, :]) % 256
+# Like the real renderer, the output depends on the CT's level 0 and on the mesh's optional mask.
+arr = ((arr.astype(np.int64) + int(zarr.open_group(a.v, mode="r")["0"][0, 0, 0])) % 256).astype(np.uint8)
+if os.path.isfile(os.path.join(a.s, "mask.tif")):
+    arr[:, tifffile.imread(os.path.join(a.s, "mask.tif")) == 0] = 0
 g = zarr.open_group(a.zarr_output, mode="w", zarr_format=2)
 g.create_array("0", shape=arr.shape, dtype="u1", chunks=(1, h, w))
 g["0"][:] = arr
@@ -167,3 +177,132 @@ def test_missing_renderer_is_an_issue(tmp_path, mesh, ct, monkeypatch):
     segment = Segment(id="s", root=mesh, surface_mesh=mesh, ct=ct, pixel_um=(2.4, 2.4, 2.4))
     issues = VcRenderTifxyzRenderer().check(segment, profile)
     assert any(i.code == "missing-renderer" for i in issues)
+
+
+def _set_ct(ct: Path, value: int) -> None:
+    """Overwrite level 0 in place. The .zarray and the size of every chunk stay the same, and so does the
+    time of the folder, as in published scans, whose chunks lie in nested folders."""
+    folder = (ct / "0").stat()
+    zarr.open_group(str(ct), mode="r+")["0"][:] = value
+    for chunk in (ct / "0").rglob("*"):
+        if chunk.is_file() and chunk.name != ".zarray":
+            # a visibly later write even on a coarse clock; a rewrite within one tick is not detected
+            os.utime(chunk, ns=(chunk.stat().st_atime_ns, chunk.stat().st_mtime_ns + 10**9 + value))
+    os.utime(ct / "0", ns=(folder.st_atime_ns, folder.st_mtime_ns))
+
+
+@pytest.fixture
+def render_with_cache(tmp_path, mesh):
+    """Render ``ct`` with one shared cache; returns the first voxel and the RenderedVolume."""
+    binary = _fake_renderer(tmp_path)
+
+    def run(ct: Path, voxel_um: float = 2.4, surface_mesh: Path | None = None):
+        profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+        ctx = RunContext(render_cache=tmp_path / "render-cache")
+        spec = RenderSpec(num_slices=4, renderer=binary)
+        segment = Segment(
+            id="t", root=tmp_path, surface_mesh=surface_mesh or mesh, ct=ct, pixel_um=(voxel_um,) * 3, render=spec
+        )
+        rendered = VcRenderTifxyzRenderer().render(segment, spec, profile, ctx)
+        return int(zarr.open_group(str(rendered.path), mode="r")["0"][0, 0, 0]), rendered
+
+    return run
+
+
+def _two_cts(ct: Path) -> tuple[Path, Path]:
+    other = ct.with_name("other-ct")
+    shutil.copytree(ct, other)
+    _set_ct(ct, 10)
+    _set_ct(other, 200)
+    assert (ct / "0" / ".zarray").read_bytes() == (other / "0" / ".zarray").read_bytes()
+    return ct, other
+
+
+def test_render_cache_misses_a_ct_changed_in_place(render_with_cache, ct):
+    _set_ct(ct, 10)
+    assert render_with_cache(ct)[0] == 10
+    _set_ct(ct, 200)
+    value, rendered = render_with_cache(ct)
+    assert (value, rendered.cache_hit) == (200, False)
+    assert render_with_cache(ct)[1].cache_hit is True
+
+
+def test_render_cache_misses_a_level_0_symlink_pointed_at_another_ct(render_with_cache, ct, tmp_path):
+    first, second = _two_cts(ct)
+    linked = tmp_path / "linked-ct"
+    linked.mkdir()
+    shutil.copy(first / ".zgroup", linked / ".zgroup")
+    try:
+        (linked / "0").symlink_to(first / "0", target_is_directory=True)
+    except OSError:
+        pytest.skip("cannot create symlinks here")
+    assert render_with_cache(linked)[0] == 10
+    for chunk in (first / "0").rglob("*"):  # same names, sizes and times: only the link target tells them apart
+        os.utime(second / chunk.relative_to(first), ns=(chunk.stat().st_atime_ns, chunk.stat().st_mtime_ns))
+    (linked / "0").unlink()
+    (linked / "0").symlink_to(second / "0", target_is_directory=True)
+    value, rendered = render_with_cache(linked)
+    assert (value, rendered.cache_hit) == (200, False)
+
+
+def test_render_cache_keys_on_the_mesh_mask(render_with_cache, ct, mesh):
+    _set_ct(ct, 10)
+    shape = tifffile.imread(mesh / "x.tif").shape
+    value, unmasked = render_with_cache(ct)
+    assert (value, unmasked.cache_hit) == (10, False)
+    tifffile.imwrite(mesh / "mask.tif", np.full(shape, 255, dtype=np.uint8))
+    value, rendered = render_with_cache(ct)
+    assert (value, rendered.cache_hit) == (10, False)
+    assert render_with_cache(ct)[1].cache_hit is True  # an unchanged mask keeps the cache
+    mask = np.full(shape, 255, dtype=np.uint8)
+    mask[0] = 0
+    tifffile.imwrite(mesh / "mask.tif", mask)
+    value, rendered = render_with_cache(ct)
+    assert (value, rendered.cache_hit) == (0, False)
+    # Removing the mask returns to the key of the unmasked render, which is still valid.
+    (mesh / "mask.tif").unlink()
+    value, rendered = render_with_cache(ct)
+    assert (value, rendered.cache_hit, rendered.path) == (10, True, unmasked.path)
+
+
+def test_render_cache_ignores_files_the_renderer_does_not_read(render_with_cache, ct):
+    _set_ct(ct, 10)
+    render_with_cache(ct)
+    (ct / "1").mkdir()
+    (ct / "1" / ".zarray").write_text("{}")
+    (ct / "notes.txt").write_text("x")
+    assert render_with_cache(ct)[1].cache_hit is True
+
+
+@pytest.mark.parametrize("separator", ["/", "."])
+def test_render_cache_misses_after_ct_copy_is_widened_into_the_same_out(render_with_cache, tmp_path, separator):
+    """ct-copy at margin 0, render, ct-copy again with a wider margin into the same --out, render."""
+    source = zarr.open_array(
+        str(tmp_path / "source.zarr"), mode="w", zarr_format=2, shape=(48, 40, 40), chunks=(8, 8, 8),
+        dtype="u1", dimension_separator=separator,
+    )
+    source[:] = 9
+    # A 6 x 6 patch inside chunk (1, 1, 1) only: margin 0 leaves out chunk (0, 0, 0), which the fake renderer
+    # reads; margin 4 copies it.
+    patch = tmp_path / "patch"
+    patch.mkdir()
+    grid = np.arange(8, 14, dtype=np.float32)
+    tifffile.imwrite(patch / "x.tif", np.tile(grid, (6, 1)))
+    tifffile.imwrite(patch / "y.tif", np.tile(grid[:, None], (1, 6)))
+    tifffile.imwrite(patch / "z.tif", np.full((6, 6), 8.0, dtype=np.float32))
+    (patch / "meta.json").write_text(json.dumps({"format": "tifxyz"}))
+    out = tmp_path / "copied.zarr"
+
+    def copy(margin: int) -> None:
+        copy_ct_for_mesh(patch, out, source=str(tmp_path / "source.zarr"), voxel_um=2.4, margin=margin)
+
+    copy(0)
+    narrow, rendered = render_with_cache(out, surface_mesh=patch)
+    assert rendered.cache_hit is False
+    copy(0)  # a complete copy run again leaves level 0 untouched
+    assert render_with_cache(out, surface_mesh=patch)[1].cache_hit is True
+    copy(4)
+    wide, rendered = render_with_cache(out, surface_mesh=patch)
+    assert rendered.cache_hit is False
+    assert (wide - narrow) % 256 == 9  # chunk (0, 0, 0) now holds the source's 9, not the fill value 0
+    assert render_with_cache(out, surface_mesh=patch)[1].cache_hit is True
