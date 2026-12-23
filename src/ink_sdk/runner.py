@@ -96,7 +96,10 @@ def _write_map(path: Path, array: np.ndarray) -> None:
 
 
 def _preview(path: Path, array: np.ndarray) -> None:
-    preview = np.rint(np.clip(array, 0.0, 1.0) * 255.0).astype(np.uint8)
+    # Keep NaNs in the probability map for diagnosis, but render them as black.
+    scaled = np.clip(array, 0.0, 1.0) * 255.0
+    scaled[np.isnan(scaled)] = 0.0
+    preview = np.rint(scaled).astype(np.uint8)
     tifffile.imwrite(path, preview)
 
 
