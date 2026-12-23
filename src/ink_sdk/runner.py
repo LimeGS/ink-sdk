@@ -162,9 +162,13 @@ def infer(
     started = time.time()
     if ctx.villa_parent_roi and (
         ctx.roi is None or segment.surface_volume is None
-        or profile.id != "ink_9um@reader-v3" or profile.adapter != "ink9um"
+        or profile.id not in {"ink_9um@reader-v3", "ink_9um@jeff-0846a-sub8"}
+        or profile.adapter != "ink9um"
     ):
-        raise ValidationError("VILLA parent ROI requires Reader V3, --roi and a complete --surface-volume")
+        raise ValidationError(
+            "VILLA parent ROI requires ink_9um@reader-v3 or ink_9um@jeff-0846a-sub8, "
+            "--roi and a complete --surface-volume"
+        )
     work = _workdir(ctx)
     ctx = dataclasses.replace(ctx, workdir=work)
     overlap = _training_overlap(profile, segment, ctx)

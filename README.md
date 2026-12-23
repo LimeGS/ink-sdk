@@ -399,7 +399,9 @@ A 2.4 µm source is pooled 4× to 9.6 µm automatically.
 
 Use `--villa-parent-roi` with `--roi Y0,Y1,X0,X1` to request an ROI while keeping
 VILLA's tile grid and surrounding context on the parent canvas. Coordinates are
-zero-based, half-open pixels at the native surface resolution.
+zero-based, half-open pixels at the native surface resolution. This option
+supports `ink_9um@reader-v3` and its Jeff fine-tune, `ink_9um@jeff-0846a-sub8`.
+To run the Jeff model, substitute its profile ID in the command below.
 
 ```bash
 ink-sdk infer --profile ink_9um@reader-v3 \

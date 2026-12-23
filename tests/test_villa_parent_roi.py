@@ -70,14 +70,27 @@ def reader_v3_run(tmp_path, monkeypatch):
     return parent, profile, prepared, ctx, calls, sidecar_overrides, entry
 
 
-def test_reader_v3_sends_parent_and_official_roi(reader_v3_run):
-    parent, profile, prepared, ctx, calls, _, _ = reader_v3_run
-    raw = Ink9umAdapter().run(prepared, profile, ctx)
+@pytest.mark.parametrize("profile_id", ["ink_9um@reader-v3", "ink_9um@jeff-0846a-sub8"])
+def test_reader_v3_sends_parent_and_official_roi(reader_v3_run, profile_id, tmp_path, monkeypatch):
+    parent, _, _, ctx, calls, _, _ = reader_v3_run
+    segment = Segment("example", tmp_path, surface_volume=parent, pixel_um=(9.36,) * 3)
+    monkeypatch.setattr(Ink9umAdapter, "check", lambda *args: [])
+    result = infer(segment, get_profile(profile_id), replace(ctx, on_degenerate="warn"))
     assert calls[0][3] == str(parent)
     ix = calls[0].index("--roi")
     assert calls[0][ix + 1 : ix + 5] == ["3", "12", "2", "11"]
-    assert set(raw.maps) == {"forward", "reverse", "mean"}
-    assert raw.maps["forward"].shape == (9, 9)
+    assert set(result.maps) == {"forward", "reverse", "mean"}
+    assert result.maps["forward"].shape == (9, 9)
+
+
+def test_parent_roi_rejects_other_profiles_and_adapters(reader_v3_run, tmp_path):
+    parent, _, _, ctx, calls, _, _ = reader_v3_run
+    segment = Segment("example", tmp_path, surface_volume=parent, pixel_um=(9.36,) * 3)
+    jeff = get_profile("ink_9um@jeff-0846a-sub8")
+    for profile in (get_profile("ink_9um@reader-v4"), jeff.model_copy(update={"adapter": "studio"})):
+        with pytest.raises(ValidationError, match="VILLA parent ROI requires"):
+            infer(segment, profile, ctx)
+    assert not calls
 
 
 @pytest.mark.parametrize("roi,shape_yx", [(None, (24, 32)), ((3, 12, 2, 11), (9, 9))])
