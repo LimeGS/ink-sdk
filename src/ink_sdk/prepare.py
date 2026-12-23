@@ -6,6 +6,7 @@ scale decision explicit and refuses the stretches the profiles do not support.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -174,6 +175,20 @@ def _cache_key(
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()[:24]
 
 
+def _publish_cached_volume(path: Path, volume: np.ndarray, attrs: dict) -> None:
+    # write_zarr uses a per-process temporary name. Give each thread its own directory.
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".prepare-") as tmp:
+        staged = Path(tmp) / "volume.zarr"
+        write_zarr(staged, volume, attrs=attrs)
+        try:
+            staged.rename(path)
+        except OSError as exc:
+            # A concurrent writer may have published this key since our cache miss.
+            if exc.errno not in {errno.EEXIST, errno.ENOTEMPTY} or not (path / "0" / ".zarray").is_file():
+                raise
+
+
 def prepare_input(
     source: Path,
     profile: ModelProfile,
@@ -292,7 +307,10 @@ def prepare_input(
             "ink_sdk_scale_plan": receipt["scale_plan"].__dict__,
             "ink_sdk_source": str(source),
         }
-        write_zarr(prepared_dir, volume, attrs=attrs)
+        if cache_dir is None:
+            write_zarr(prepared_dir, volume, attrs=attrs)
+        else:
+            _publish_cached_volume(prepared_dir, volume, attrs)
     return PreparedInput(
         path=prepared_dir or source,
         array=volume,
