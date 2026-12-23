@@ -4,7 +4,7 @@ from __future__ import annotations
 from ink_sdk.training_overlap import BUILTIN, lookup_profile
 
 NEW_KEYS = {
-    "reader-v2", "reader-v3", "reader-v4", "argus-v2", "argus-v3", "rectina-m4", "studio-epoch9",
+    "reader-v2", "reader-v3", "reader-v4", "argus-v2", "argus-v3", "rectina-m4", "rectina-m6", "studio-epoch9",
     "studio-softloss", "jeff-0846a-reader", "jeff-0846a-v8in", "jeff-0846a-studio",
 }
 
@@ -107,3 +107,22 @@ def test_studio_records_the_open_data_bucket_segments_only():
             assert lookup_profile(profile, scroll, legacy)["status"] is None
         # PHerc0211 stays unknown (selection/development use)
         assert lookup_profile(profile, "PHerc0211", "w001")["status"] is None
+
+
+def test_rectina_m6_is_recorded_from_its_card():
+    by_key = {e["key"]: e for e in BUILTIN}
+    m4, m6 = by_key["rectina-m4"], by_key["rectina-m6"]
+    assert m6["profiles"] == ["ink_9um@rectina-m6"]
+    # the m6 card names the same 8 training scrolls as the m4 card, and 87 segments
+    assert m6["training_scrolls"]["scrolls"] == m4["training_scrolls"]["scrolls"]
+    assert m6["training_scrolls"]["complete"] is True and "87 segments" in m6["source"]
+    # segment names are removed from the published configuration; no held-out scroll is stated for m6
+    assert m6["in_sample"] == [] and m6["held_out"] == []
+    assert m6["fine_tuned_from"] is None
+    assert m6["start_weights"].startswith("unidentified")
+    assert lookup_profile("ink_9um@rectina-m6", "PHerc0139", "w030")["model"] == "evilaliv3/rectina m6"
+    # segments are not listed, so a segment stays unknown even on a training scroll
+    assert lookup_profile("ink_9um@rectina-m6", "PHerc0343P", "20250904233748")["status"] is None
+    # PHerc0841 is a stated control unit of m4, but nothing is stated for m6, so it stays unknown
+    assert lookup_profile("ink_9um@rectina-m6", "PHerc0841", "w00")["status"] is None
+    assert lookup_profile("ink_9um@rectina-m4", "PHerc0841", "w00")["status"] is False

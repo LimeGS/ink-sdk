@@ -113,6 +113,13 @@ RECTINA_M4_CARD = (
     "'87 training segments from 8 scrolls (0139 30, 0500P2 16, 0009B 9, Paris4 8, 0814 8, 1667 6, 0343P 6, 0172 4)'; "
     "0343, 0841 and 1447 are control units"
 )
+RECTINA_M6_CARD = (
+    "Rectina m6 card, evilaliv3/rectina m6/README.md (https://huggingface.co/evilaliv3/rectina/tree/main/m6, "
+    "revision 237afe2): 'a checkpoint of the same training chain as m3 and m4: m6 is the final stage of the "
+    "chain'; 'm6 is the checkpoint at the end of stage 4 of its chain and was trained on 87 segments of the scrolls "
+    "PHerc. 0139, 0500P2, 0009B, Paris 4, 0814, 1667, 0343P and 0172'; the training paths and segment names of the "
+    "embedded configuration are removed"
+)
 STUDIO_README = (
     "Studio README, priyankaranke/vesuvius-studio-multiscroll-cpt "
     "(https://github.com/priyankaranke/vesuvius-studio-multiscroll-cpt): epoch 9 trained on PHerc0814, PHerc0841 and "
@@ -750,6 +757,22 @@ BUILTIN: list[dict] = [
         ],
         "source": RECTINA_M4_CARD,
         "note": "87 training segments on 8 scrolls; the segments themselves are not recorded here",
+    },
+    {
+        "key": "rectina-m6",
+        "model": "evilaliv3/rectina m6",
+        "profiles": ["ink_9um@rectina-m6"],
+        "fine_tuned_from": None,
+        "start_weights": "unidentified (the m6 card calls it the final stage of the m3/m4 chain, which the m4 card "
+                         "starts from scratch, but does not name the checkpoint m6 starts from)",
+        "training_scrolls": {"scrolls": ["PHerc0139", "PHerc0500P2", "PHerc0009B", "PHercParis4", "PHerc0814",
+                                         "PHerc1667", "PHerc0343P", "PHerc0172"], "complete": True,
+                             "source": RECTINA_M6_CARD},
+        "in_sample": [],
+        "held_out": [],
+        "source": RECTINA_M6_CARD,
+        "note": "87 training segments on 8 scrolls; the segment names are removed from the published configuration, "
+                "so they are not recorded here. The card states no held-out or control scrolls for m6",
     },
     {
         "key": "studio-epoch9",
