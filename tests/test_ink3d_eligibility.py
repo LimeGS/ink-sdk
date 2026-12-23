@@ -13,7 +13,10 @@ from ink_sdk.ink3d_eligibility import (
     check_profile,
     check_region,
     check_regions,
+    KNOWN_SCROLLS,
+    VOLUMES_BY_ID,
     grand_prize_volume,
+    known_scroll,
     normalise_region,
     read_regions,
     registration,
@@ -212,3 +215,110 @@ def test_example_regions_file_parses_and_gives_expected_verdicts():
     assert run.exit_code == 1  # the example includes an overlap on purpose
     assert run.output.count("overlap (reserved region)") == 1
     assert run.output.count("unknown") >= 2
+
+
+P0813 = "20250821151723"  # listed 9.362 um volume of PHerc0813, z size 16993, reserved z >= 11328
+
+
+def test_known_scroll_names_come_from_the_public_catalog():
+    assert len(VOLUMES_BY_ID) == 13
+    assert set(VOLUMES) <= KNOWN_SCROLLS
+    for name in ("PHerc0139", "PHerc0343P", "PHercParis4", "PHerc. 139", "pherc0814", "PHerc0115"):
+        assert known_scroll(name), name
+    for name in ("PHerc0813_v2", "Scroll 813", "PHerc0831", "Scroll 1", "fragment", ""):
+        assert not known_scroll(name), name
+
+
+# --- a listed volume id decides the scroll, whatever the name says ---
+@pytest.mark.parametrize("name", ["PHerc0813_v2", "Scroll 813", "PHerc0831"])
+def test_listed_volume_id_is_used_whatever_the_scroll_name_says(name):
+    inside = check_region({"scroll": name, "volume_id": P0813, "z_range": [16000, 16500]})
+    assert inside["status"] is True and inside["grand_prize_volume"] == P0813
+    assert "not of " + name in inside["note"]
+    below = check_region({"scroll": name, "volume_id": P0813, "z_range": [100, 200]})
+    assert below["status"] is False and below["grand_prize_volume"] == P0813
+    box = check_region({"scroll": name, "volume_id": P0813, "bbox_xyz": [[0, 0, 16000], [10, 10, 16400]]})
+    assert box["status"] is True
+    # a listed volume without coordinates is unknown, never clear
+    no_z = check_region({"scroll": name, "volume_id": P0813})
+    assert no_z["status"] is None and "no coordinates" in no_z["note"]
+
+
+def test_listed_volume_id_with_a_mismatched_known_scroll_name_uses_the_volume():
+    # named PHerc0139 (known, not a Grand Prize scroll), but on the listed volume of PHerc0813
+    wrong = check_region({"scroll": "PHerc0139", "volume_id": P0813, "z_range": [16000, 16500]})
+    assert wrong["status"] is True and wrong["grand_prize_volume"] == P0813
+    # named PHerc0813, but on the listed volume of PHerc0800, below its reserved start
+    other = check_region({"scroll": "PHerc0813", "volume_id": "20250521135224", "z_range": [100, 200]})
+    assert other["status"] is False and other["grand_prize_volume"] == "20250521135224"
+    assert "listed volume of PHerc0800, not of PHerc0813" in other["note"]
+    # a matching name gets no mismatch note
+    same = check_region({"scroll": "pherc 813", "volume_id": P0813, "z_range": [16000, 16500]})
+    assert same["status"] is True and "not of" not in same["note"]
+
+
+def test_no_scroll_name_with_a_listed_volume_id_is_checked_by_the_volume():
+    assert check_region({"volume_id": P0813, "z_range": [16000, 16500]})["status"] is True
+    assert check_region({"volume_id": P0813, "z_range": [100, 200]})["status"] is False
+    assert check_region({"volume_id": P0813})["status"] is None
+    assert check_region({"volume_id": OTHER, "z_range": [100, 200]})["status"] is None
+    assert check_region({})["status"] is None
+
+
+def test_tifxyz_meta_on_a_listed_volume_with_an_unknown_scroll_name(tmp_path):
+    seg = tmp_path / "20260101000000-on-20250821151723-9.362um.tifxyz"
+    seg.mkdir()
+    (seg / "meta.json").write_text(json.dumps({"bbox": [[1, 2, 16000.0], [3, 4, 16400.0]]}))
+    region = normalise_region({"scroll": "PHerc0831", "tifxyz_meta": str(seg / "meta.json")})
+    assert region["volume_id"] == P0813
+    assert check_region(region)["status"] is True
+
+
+# --- an unknown scroll name is unknown, never clear ---
+@pytest.mark.parametrize("name", ["PHerc0813_v2", "Scroll 813", "PHerc0831"])
+def test_unknown_scroll_name_without_a_listed_volume_is_unknown(name):
+    for extra in ({}, {"volume_id": OTHER}, {"volume_id": OTHER, "z_range": [100, 200]},
+                  {"z_range": [16000, 16500]}):
+        verdict = check_region({"scroll": name, **extra})
+        assert verdict["status"] is None, (name, extra)
+        assert "not a known scroll name" in verdict["note"]
+
+
+def test_known_non_grand_prize_scrolls_stay_clear():
+    for name in ("PHerc0139", "PHerc0343P", "PHerc0814", "PHerc0500P2", "PHercParis4", "PHerc0841",
+                 "PHerc0115"):
+        assert _status(scroll=name) is False, name
+        assert _status(scroll=name, volume_id="20250728140407", z_range=[0, 99999]) is False, name
+
+
+def test_boundary_cases_are_unchanged_with_a_variant_name():
+    start = 11328  # floor(2 * 16993 / 3)
+    assert reserved_start(16993) == start
+    assert _status(scroll="PHerc0813_v2", volume_id=P0813, z_range=[100, start]) is False
+    assert _status(scroll="PHerc0813_v2", volume_id=P0813, z_range=[100, start + 1]) is True
+    assert _status(scroll="PHerc0813", volume_id=P0813, z_range=[100, start]) is False
+    assert _status(scroll="PHerc0813", volume_id=P0813, z_range=[100, start + 1]) is True
+
+
+def test_regions_list_and_registry_regions_follow_the_same_rules():
+    listed = check_regions([
+        {"scroll": "PHerc0831", "volume_id": P0813, "z_range": [16000, 16500]},
+        {"scroll": "PHerc0139"},
+    ])
+    assert [v["status"] for v in listed["regions"]] == [True, False]
+    typo = check_regions([{"scroll": "PHerc0831", "z_range": [1, 2]}, {"scroll": "PHerc0139"}])
+    assert typo["status"] is None
+    registry = [
+        {"key": "m", "model": "m", "profiles": ["x@m"], "fine_tuned_from": None,
+         "training_scrolls": {"scrolls": [], "complete": True},
+         "ink3d_regions": [{"scroll": "PHerc0813_v2", "volume_id": P0813, "z_range": [16000, 16500]}]},
+    ]
+    assert check_profile("x@m", registry=registry)["status"] is True
+    registry[0]["ink3d_regions"] = [{"scroll": "PHerc0831", "z_range": [1, 2]}]
+    assert check_profile("x@m", registry=registry)["status"] is None
+
+
+def test_spaces_around_a_listed_volume_id_do_not_hide_it():
+    # e.g. a CSV written with "PHerc0139, 20250821151723"
+    v = check_region({"scroll": "PHerc0139", "volume_id": " 20250821151723 ", "z_range": [16000, 16500]})
+    assert v["status"] is True and v["grand_prize_volume"] == "20250821151723"

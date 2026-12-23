@@ -274,10 +274,10 @@ unknown                    PHerc1447                                PHerc1447 is
 unknown                    PHerc1203   20260319130212               coordinates are on volume 20260319130212, not the listed volume 20250820131727, and no catalog was given: the same physical region in another scan needs a registration
 ```
 
-- `clear`: the scroll is not a Grand Prize scroll, or the region's z-range ends below the reserved start.
+- `clear`: the scroll is a known scroll that is not a Grand Prize scroll, or the region's z-range ends below the reserved start.
 - `overlap (reserved region)`: the region's z-range reaches `z >= floor(2·Z/3)` of the listed volume.
-- `unknown`: not enough information to decide (no coordinates or volume id, or coordinates on another scan
-  with no published registration). It is never reported as `clear`.
+- `unknown`: not enough information to decide (no coordinates or volume id, coordinates on another scan
+  with no published registration, or a scroll name that is not a known scroll). It is never reported as `clear`.
 
 To check your own list, copy the example file and replace its rows with one row per training region: `scroll`,
 the `volume_id` the coordinates are in, and either `z_range` (`[z0, z1]`, half-open), `bbox_xyz` (as in a
@@ -318,8 +318,14 @@ and `source` are carried through.
 | Flag | Meaning |
 |---|---|
 | `overlap (reserved region)` | the region's level-0 z-range, in the listed volume's frame, reaches `z >= floor(2·Z/3)` |
-| `clear` | not a Grand Prize scroll, or the z-range ends below the reserved start (`margin_slices` says by how much) |
-| `unknown` | a Grand Prize scroll without coordinates or volume id; coordinates on another scan of it with no registration; for a profile, a training list that is not published or not read in full, or unidentified start weights |
+| `clear` | a known scroll that is not a Grand Prize scroll, or the z-range ends below the reserved start (`margin_slices` says by how much) |
+| `unknown` | a Grand Prize scroll without coordinates or volume id; coordinates on another scan of it with no registration; a scroll name that is not a known scroll (a typo or another spelling such as `PHerc0813_v2` or `Scroll 813`) when `volume_id` is not a listed Grand Prize volume; for a profile, a training list that is not published or not read in full, or unidentified start weights |
+
+If `volume_id` is one of the 13 listed Grand Prize volumes, the region is checked against that volume whatever
+`scroll` says (the note says when the name disagrees), so a mistyped name cannot turn a reserved region into
+`clear`. A scroll name is known when it is a sample of the public open-data catalog
+(`metadata.min.json`, read 2026-12-23) or a Grand Prize scroll, ignoring case and punctuation
+(`PHerc. 813` matches `PHerc0813`).
 
 A profile is `overlap` if any model in its lineage or among its teachers is, `unknown` if any is unknown, and
 `clear` otherwise. Reader V3, Reader V4 and ink_9um are `clear` because the prize page names them as allowed.

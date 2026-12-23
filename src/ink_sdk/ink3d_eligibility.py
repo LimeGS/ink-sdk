@@ -21,11 +21,16 @@ flag. Rules (first that applies):
 
 * **overlap** -- a region's level-0 z-range, in the listed volume's voxel frame (directly, or through a
   published volume registration), reaches the reserved range ``z >= floor(2 * Z / 3)``.
-* **clear** -- the region is on a scroll that is not a Grand Prize scroll, or its z-range ends below the
-  reserved range in the listed volume's frame.
+* **clear** -- the region is on a known scroll that is not a Grand Prize scroll, or its z-range ends below
+  the reserved range in the listed volume's frame.
 * **unknown** -- everything else: a Grand Prize scroll without coordinates, coordinates on another
   volume of that scroll with no published registration to the listed volume (for example a 2.4 um
-  rescan), an unread or partial training list, unidentified start weights.
+  rescan), a scroll name that is not a known scroll (a typo or another spelling) when the volume id is
+  not a listed Grand Prize volume, an unread or partial training list, unidentified start weights.
+
+The scroll is the one of the region's ``volume_id`` when that is one of the 13 listed Grand Prize
+volumes, whatever the scroll name says. Otherwise it is named by ``scroll``; a name is known when it
+is a sample of the public open-data catalog or a Grand Prize scroll (``KNOWN_SCROLLS``).
 
 Limits, stated plainly:
 
@@ -98,6 +103,30 @@ VOLUMES: dict[str, dict] = {
     for scroll, vid, um, shape, path in _GP
 }
 
+# ---------- known scroll and sample names ----------
+# The sample names of the public open-data catalog (the keys of "samples" in metadata.min.json,
+# https://vesuvius-challenge-open-data.s3.us-east-1.amazonaws.com/metadata.min.json, read 2026-12-23),
+# plus the 13 Grand Prize scrolls above. A region whose scroll name is not one of these (after
+# norm_scroll, so "PHerc. 813" or "pherc0813" match "PHerc0813") is not taken as a non-Grand-Prize
+# scroll: it is unknown, unless its volume_id is a listed Grand Prize volume.
+KNOWN_SCROLLS_SOURCE = CATALOG_URL + " (sample names, read 2026-12-23); the 13 Grand Prize scrolls of " + RULES_URL
+_KNOWN = [
+    "PHerc0009B", "PHerc0115", "PHerc0125", "PHerc0139", "PHerc0172", "PHerc0175A",
+    "PHerc0175B", "PHerc0191", "PHerc0211", "PHerc0257", "PHerc0268", "PHerc0306B",
+    "PHerc0332", "PHerc0343", "PHerc0343P", "PHerc0358", "PHerc0483A", "PHerc0483B",
+    "PHerc0490A", "PHerc0490B", "PHerc0500P2", "PHerc0525", "PHerc0608p", "PHerc0800",
+    "PHerc0802", "PHerc0803", "PHerc0804", "PHerc0813", "PHerc0814", "PHerc0826",
+    "PHerc0841", "PHerc0842", "PHerc0846A", "PHerc0846B", "PHerc1203", "PHerc1212",
+    "PHerc1218", "PHerc1299", "PHerc1447", "PHerc1451", "PHerc1455", "PHerc1482p",
+    "PHerc1542", "PHerc1545", "PHerc1585p", "PHerc1592p", "PHerc1667", "PHerc1667Cr1Fr3",
+    "PHerc1756p", "PHerc51Cr4Fr8", "PHercMAN5", "PHercMANB", "PHercMANBp", "PHercParis1Fr34",
+    "PHercParis1Fr39", "PHercParis2Fr143", "PHercParis2Fr47", "PHercParis3", "PHercParis4", "cass94snumero",
+]
+KNOWN_SCROLLS: frozenset[str] = frozenset(norm_scroll(n) for n in _KNOWN) | frozenset(VOLUMES)
+
+# listed Grand Prize volume id -> its entry in VOLUMES
+VOLUMES_BY_ID: dict[str, dict] = {v["volume_id"]: v for v in VOLUMES.values()}
+
 # Models the prize page names as allowed ("popular team and community models are allowed"), by registry key.
 ORGANISER_ALLOWED = {
     "ink_9um-s42": "ink_9um",
@@ -124,6 +153,11 @@ LIMITS = [
 def grand_prize_volume(scroll) -> dict | None:
     """The listed 8-9 um volume of a Grand Prize scroll, or None when the scroll is not one."""
     return VOLUMES.get(norm_scroll(scroll) or "")
+
+
+def known_scroll(scroll) -> bool:
+    """Whether a scroll name is a sample of the public catalog or a Grand Prize scroll (KNOWN_SCROLLS)."""
+    return (norm_scroll(scroll) or "") in KNOWN_SCROLLS
 
 
 # ---------- registrations ----------
@@ -198,8 +232,8 @@ def _floats(value, n: int, what: str) -> list[float]:
 def normalise_region(raw: Mapping, base: Path | None = None) -> dict:
     """One training region with its coordinates read.
 
-    Accepted keys: `scroll` (required), `volume_id`, `segment`, `note`, `source`, and one of
-    `z_range` ([z0, z1), half-open), `bbox_xyz` ([[x0, y0, z0], [x1, y1, z1]], inclusive, as in a tifxyz
+    Accepted keys: `scroll` (or a `volume_id` that is a listed Grand Prize volume), `volume_id`, `segment`,
+    `note`, `source`, and one of `z_range` ([z0, z1), half-open), `bbox_xyz` ([[x0, y0, z0], [x1, y1, z1]], inclusive, as in a tifxyz
     meta.json) or `tifxyz_meta` (path to a tifxyz meta.json; its volume id is read from the folder name
     `...-on-<volume id>-...` when not given). `level` (default 0) is the OME-Zarr level the coordinates
     are in; level L is scaled by 2**L. The result adds the level-0 z interval `z0` <= z < `z1` (None
@@ -223,7 +257,7 @@ def normalise_region(raw: Mapping, base: Path | None = None) -> dict:
         if found:
             region["volume_id"] = found
     if region.get("volume_id") is not None:
-        region["volume_id"] = str(region["volume_id"])
+        region["volume_id"] = str(region["volume_id"]).strip()
     level = int(raw.get("level") or 0)
     factor = 2 ** level
     corners = None
@@ -262,17 +296,29 @@ def check_region(region: Mapping, catalog: Mapping | None = None) -> dict:
     if "z0" not in region:
         region = normalise_region(region)
     scroll = region.get("scroll")
-    if not scroll:
-        return _verdict(None, "no scroll name: cannot check", region)
-    gp = grand_prize_volume(scroll)
+    # A listed Grand Prize volume id identifies the scroll whatever the name says (a typo or a variant
+    # such as "PHerc0813_v2" must not hide a reserved region).
+    gp = VOLUMES_BY_ID.get(str(region.get("volume_id") or ""))
+    by_volume = gp is not None
     if gp is None:
+        if not scroll:
+            return _verdict(None, "no scroll name: cannot check", region)
+        gp = grand_prize_volume(scroll)
+    if gp is None:
+        if not known_scroll(scroll):
+            return _verdict(None, f"{scroll} is not a known scroll name and the volume id is not a listed Grand "
+                                  "Prize volume: cannot tell whether it is a Grand Prize scroll",
+                            region, known_scrolls=KNOWN_SCROLLS_SOURCE)
         return _verdict(False, f"{scroll} is not a Grand Prize scroll: no reserved region", region)
     listed = gp["volume_id"]
+    mismatch = ""
+    if by_volume and scroll and norm_scroll(scroll) != norm_scroll(gp["scroll"]):
+        mismatch = f"; volume {listed} is the listed volume of {gp['scroll']}, not of {scroll}"
     start, z_size = gp["reserved_z"]
     common = {"grand_prize_volume": listed, "reserved_z": [start, z_size]}
     if region.get("z0") is None:
         return _verdict(None, f"{gp['scroll']} is a Grand Prize scroll and the region has no coordinates: "
-                              "treat it as reserved until its z-range is given", region, **common)
+                              "treat it as reserved until its z-range is given" + mismatch, region, **common)
     vol = region.get("volume_id")
     if not vol:
         return _verdict(None, f"{gp['scroll']}: coordinates without a volume id; pass volume_id "
@@ -296,11 +342,11 @@ def check_region(region: Mapping, catalog: Mapping | None = None) -> dict:
         note = f"z {z0}..{z1 - 1} reaches the reserved range z >= {start} of {listed}"
         if n <= 0:
             note += f" (but lies entirely beyond the volume's z range 0..{z_size - 1}: check the coordinates)"
-        return _verdict(True, note, region, overlap_slices=max(n, 0), **out)
+        return _verdict(True, note + mismatch, region, overlap_slices=max(n, 0), **out)
     note = f"z {z0}..{z1 - 1} leaves {start - z1} slices before the reserved range z >= {start} of {listed}"
     if z0 < 0 or z1 > z_size:
         note += f" (outside the volume's z range 0..{z_size - 1}: check the coordinates)"
-    return _verdict(False, note, region, margin_slices=start - z1, **out)
+    return _verdict(False, note + mismatch, region, margin_slices=start - z1, **out)
 
 
 def read_regions(path) -> list[dict]:
