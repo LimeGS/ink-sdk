@@ -244,7 +244,7 @@ jo-tud's tables on [villa PR #2349](https://github.com/ScrollPrize/villa/pull/23
 [ink-sdk #17](https://github.com/LimeGS/ink-sdk/issues/17), and records the lineage of TRACE v3B
 (fine-tuned from ink_9um seed 42) and the A-hn seeds (fine-tuned from v8-in). It also records, from their
 model cards, Reader v2/V3/V4, Argus V2/V3 (fine-tuned from Reader V3; PHerc0841 and PHerc1447 stated as never
-used), Rectina m4, Studio (PHerc0211 stated as excluded from training, but evaluated during the later stages) and
+used), Rectina m4 and m6, Studio (PHerc0211 stated as excluded from training, but evaluated during the later stages) and
 jeff's PHerc. 0846A models (fine-tuned from Reader V3, A-hn and Studio). It also records the training lists
 embedded in the Reader V3 and jeff Reader V3 checkpoints. Hecate, canonical 2 µm and TimeSformer are not in the
 table, so they are `unknown`.
