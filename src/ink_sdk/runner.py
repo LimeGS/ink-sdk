@@ -48,6 +48,23 @@ def _training_overlap(profile: ModelProfile, segment: Segment, ctx: RunContext) 
         return _lookup_failed(profile.id, exc)
 
 
+def _ink3d_eligibility(profile: ModelProfile) -> dict[str, Any]:
+    """3D Ink Detection Prize eligibility of the checkpoint (metadata only; never aborts ``inspect``)."""
+    try:
+        from .ink3d_eligibility import check_profile
+
+        result = check_profile(profile.id)
+        return {
+            "status": result["status"],
+            "flag": result["flag"],
+            "note": result.get("note"),
+            "models": {m["model"]: m["flag"] for m in result["models"]},
+            "rules": result["rules"],
+        }
+    except Exception as exc:
+        return {"status": None, "flag": "unknown", "note": f"ink3d eligibility check failed ({type(exc).__name__}: {exc})"}
+
+
 def _models_dir(ctx: RunContext) -> Path:
     return Path(ctx.models_dir or os.environ.get("INK_SDK_MODELS", Path.home() / ".cache" / "ink-sdk" / "models"))
 
@@ -375,6 +392,7 @@ def inspect(segment: Segment, profile: ModelProfile, ctx: RunContext, *, adapter
     current = with_render_spec(segment, profile, ctx)
     result = inspect_plan(current, profile, ctx)
     result["training_overlap"] = _training_overlap(profile, segment, ctx)
+    result["ink3d_eligibility"] = _ink3d_eligibility(profile)
     adapter_impl = adapter or get_adapter(profile)
     result["issues"] = [
         issue.__dict__ for issue in adapter_impl.check(current, profile, ctx)
