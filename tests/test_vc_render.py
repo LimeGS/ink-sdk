@@ -104,6 +104,57 @@ def test_reported_canvas_rect(stdout, expected):
     assert _canvas_rect(stdout) == expected
 
 
+@pytest.mark.parametrize("change", ["source", "voxel_size"])
+def test_render_cache_uses_ct_source_and_voxel_size(tmp_path, mesh, ct, change):
+    import shutil
+
+    import zarr
+
+    binary = _fake_renderer(tmp_path)
+    binary.write_text(FAKE.replace(
+        "g = zarr.open_group(a.zarr_output",
+        'arr[:] = zarr.open_group(a.v, mode="r")["0"][0, 0, 0]\n'
+        "g = zarr.open_group(a.zarr_output",
+    ))
+    profile = get_profile("ink_9um@scrollprize-seed43-step75000")
+    ctx = RunContext(renderer=binary, render_cache=tmp_path / "render-cache")
+    renderer = VcRenderTifxyzRenderer()
+
+    def render(source, voxel_um):
+        segment = build_segment(
+            profile=profile, ctx=ctx, tifxyz=mesh, ct=source,
+            voxel_um=voxel_um, force_render=True,
+        )
+        segment = with_render_spec(segment, profile, ctx)
+        assert segment.render is not None
+        return renderer.render(segment, segment.render, profile, ctx)
+
+    zarr.open_group(ct, mode="r+")["0"][0, 0, 0] = 17
+    first = render(ct, 9.0)
+    alias = tmp_path / "alias"
+    alias.symlink_to(ct, target_is_directory=True)
+    assert render(alias, 9.0).path == first.path
+    assert render(alias, 9.0).cache_hit
+
+    source = ct
+    voxel_um = 9.25
+    expected_pixel = 17
+    if change == "source":
+        source = tmp_path / "second-ct"
+        shutil.copytree(ct, source)
+        zarr.open_group(source, mode="r+")["0"][0, 0, 0] = 42
+        assert (source / "0/.zarray").read_bytes() == (ct / "0/.zarray").read_bytes()
+        voxel_um = 9.0
+        expected_pixel = 42
+
+    changed = render(source, voxel_um)
+    assert changed.pixel_um == (voxel_um,) * 3
+    assert int(zarr.open_group(changed.path, mode="r")["0"][0, 0, 0]) == expected_pixel
+    assert changed.path != first.path
+    assert not changed.cache_hit
+    assert render(source, voxel_um).cache_hit
+
+
 def test_explicit_scale_wins_over_ct_metadata(tmp_path, mesh, ct):
     binary = _fake_renderer(tmp_path)
     profile = get_profile("ink_9um@scrollprize-seed43-step75000")
