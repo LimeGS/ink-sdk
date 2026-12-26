@@ -28,8 +28,8 @@ scale_um = 9.362
 scale_tolerance_um = 0.75
 depth = 17
 normalization = "from-checkpoint"
-# The author's results use 256 px tiles (it was fine-tuned on 256 px tiles).
-tile = 256
+# VILLA uses crop_size [17, 384, 384] for inference. The 256 px patch_size is for fine-tuning.
+tile = 384
 overlap = 0.5
 
 [execution]
