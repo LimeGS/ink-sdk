@@ -377,6 +377,12 @@ class VcRenderTifxyzRenderer:
             "orientation": orientation,
             "umbilicus": umbilicus_hash,
         }
+        # VC3D's extracted AppImage dispatches AppRun <tool> to usr/bin/<tool>.
+        # The launcher can stay byte-identical across renderer upgrades.
+        if binary.name == "AppRun":
+            tool = binary.resolve().parent / "usr" / "bin" / "vc_render_tifxyz"
+            if tool.is_file():
+                cache_parts["bundled_renderer_sha256"] = sha256_file(tool)
         key = render_key(json.dumps(cache_parts, sort_keys=True))
         cache_root = Path(ctx.render_cache) if ctx.render_cache is not None else Path(
             ctx.cache_dir or Path.home() / ".cache" / "ink-sdk"
@@ -516,6 +522,8 @@ class VcRenderTifxyzRenderer:
                 "cache_hit": False,
                 "stderr_tail": (completed.stderr or "")[-2000:],
             }
+            if "bundled_renderer_sha256" in cache_parts:
+                receipt["bundled_renderer_sha256"] = cache_parts["bundled_renderer_sha256"]
             attrs = {
                 "axes": ["z", "y", "x"],
                 "pixel_um": out_px,
