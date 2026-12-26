@@ -14,7 +14,7 @@ from ..contracts import Issue, PreparedInput, RawOutput, RunContext, Segment
 from ..errors import InkSDKError, ValidationError
 from ..io import write_zarr
 from ..profiles import ModelProfile
-from .base import BaseAdapter, batch_size, resolve_device, source_scale_issue, stats
+from .base import BaseAdapter, batch_size, direction_mean, resolve_device, source_scale_issue, stats
 
 
 def _default_model_factory(checkpoint: Path, device):
@@ -112,14 +112,16 @@ class HecateAdapter(BaseAdapter):
                 precision=precision,
                 three_d=False,
             )
-            return out.astype(np.float32) / 255.0
+            values = out.astype(np.float32)
+            values /= 255.0
+            return values
 
         if direction in {"forward", "both"}:
             maps["forward"] = one(False)
         if reverse:
             maps["reverse"] = one(True)
         if direction == "both":
-            maps["mean"] = (maps["forward"] + maps["reverse"]) / 2.0
+            maps["mean"] = direction_mean(maps["forward"], maps["reverse"])
 
         volume_out = None
         volume_attrs: dict = {}
