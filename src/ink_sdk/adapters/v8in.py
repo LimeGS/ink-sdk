@@ -19,6 +19,7 @@ from pathlib import Path
 import numpy as np
 import tifffile
 
+from ._process import run_predictor
 from ..contracts import Issue, PreparedInput, RawOutput, RunContext, Segment
 from ..errors import InkSDKError, MissingDependencyError
 from ..profiles import ModelProfile
@@ -89,7 +90,7 @@ class V8inAdapter(BaseAdapter):
             command += ["--workers", "0"]
         commands.append(command)
         ctx.say(f"v8in: {' '.join(command)}")
-        done = subprocess.run(command, capture_output=True, text=True, timeout=6 * 3600, cwd=str(script.parent))
+        done = run_predictor(command, str(script), cwd=str(script.parent))
         return done, command
 
     def check(self, segment: Segment, profile: ModelProfile, ctx: RunContext | None = None) -> list[Issue]:
