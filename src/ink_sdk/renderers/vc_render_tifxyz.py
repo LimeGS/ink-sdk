@@ -37,7 +37,7 @@ def _utc() -> str:
 
 
 def _binary_parts(path: Path) -> tuple[list[str], Path]:
-    path = Path(path)
+    path = Path(path).absolute()
     if path.name == "AppRun":
         return [str(path), "vc_render_tifxyz"], path
     if os.name == "nt":
