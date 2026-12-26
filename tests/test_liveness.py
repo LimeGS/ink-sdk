@@ -42,3 +42,14 @@ def test_forward_reverse_asymmetry():
     report = forward_reverse_asymmetry(forward, reverse)
     assert report is not None
     assert report["sustained_above_1_5"] is True
+
+
+def test_nonfinite_map_is_degenerate():
+    values = np.linspace(0, 1, 10000, dtype=np.float32).reshape(100, 100)
+    values[50, 50] = np.nan
+    report = assess_liveness(values, valid=np.ones_like(values, dtype=bool))
+    assert report["verdict"] == "DEGENERATE"
+    assert "non-finite" in report["reason"]
+    values[50, 50] = np.inf
+    report_inf = assess_liveness(values, valid=np.ones_like(values, dtype=bool))
+    assert report_inf["verdict"] == "DEGENERATE"

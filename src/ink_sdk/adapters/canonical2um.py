@@ -160,10 +160,11 @@ class Canonical2umAdapter(BaseAdapter):
 
         # The Hann window is ~2e-8 at the border; a 1e-6 clamp would darken
         # every edge. Clamp only to keep the division finite where norm is 0.
+        covered_np = (norm > 0).detach().cpu().numpy()
         probability = torch.where(norm > 0, total / norm.clamp(min=1e-20), torch.zeros_like(total))
-        result = np.where(valid_np, probability.detach().cpu().numpy(), 0.0).astype(np.float32)
+        result = np.where(valid_np & covered_np, probability.detach().cpu().numpy(), 0.0).astype(np.float32)
         result = result[:height, :width]
-        valid_out = valid_np[:height, :width]
+        valid_out = (valid_np & covered_np)[:height, :width]
         return RawOutput(
             maps={"forward": result},
             valid=valid_out,

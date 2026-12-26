@@ -476,7 +476,7 @@ def infer(
 def combine_cmd(
     runs: list[Path] = typer.Argument(..., help="`ink-sdk infer` output folders, one per profile."),
     mode: str = typer.Option("product", "--mode", help="product (ink only where all agree) | mean"),
-    side: str = typer.Option("forward", "--side", help="forward | reverse"),
+    side: str = typer.Option("forward", "--side", help="forward | reverse | primary"),
     out: Path = typer.Option(Path("combined"), "--out", "-o"),
 ) -> None:
     """Combine maps of several profiles pixel by pixel (product = the PHerc. 0306B claim rule)."""

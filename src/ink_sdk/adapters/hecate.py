@@ -124,12 +124,14 @@ class HecateAdapter(BaseAdapter):
         volume_out = None
         volume_attrs: dict = {}
         if ctx.output_3d:
+            selected_3d = ctx.primary or profile.output.primary
+            reverse_3d = (direction == "reverse") or (direction == "both" and selected_3d == "reverse")
             out3d = np.zeros(volume.shape, dtype=np.uint8)
             hecate.predict(
                 model,
                 volume,
                 out3d,
-                reverse=(direction == "reverse"),
+                reverse=reverse_3d,
                 stride=profile.input.stride,
                 batch_size=batch_size(profile, ctx),
                 precision=precision,
@@ -137,7 +139,7 @@ class HecateAdapter(BaseAdapter):
             )
             depth = volume.shape[0]
             start = depth // 2 - patch_depth // 2
-            if direction == "reverse":
+            if reverse_3d:
                 start = depth - start - patch_depth
             margin = int(getattr(model, "margin", 0))
             volume_out = out3d

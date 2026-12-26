@@ -212,6 +212,7 @@ def infer(
         current.surface_volume,
         profile,
         source_um=current.pixel_um[0],
+        pixel_um=current.pixel_um,
         cache_dir=ctx.cache_dir,
         resample_from_um=ctx.resample_from_um,
         roi=ctx.roi,

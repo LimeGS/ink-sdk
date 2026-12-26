@@ -125,7 +125,9 @@ def _orientation(mesh: Path, spec: RenderSpec) -> dict[str, Any]:
     valid[:, 1:-1] &= ok[:, 2:] & ok[:, :-2]
     valid[[0, -1], :] = False
     valid[:, [0, -1]] = False
-    normals = np.cross(dr, dc)[valid]
+    # vc_render_tifxyz defines its unflipped normal as dP/dcol x dP/drow (see
+    # vc_reader points.hpp), so dc x dr matches the renderer's +offset direction.
+    normals = np.cross(dc, dr)[valid]
     points = P[valid]
     if not len(points):
         raise RenderError(f"mesh has no valid stencil for orientation: {mesh}")
@@ -170,7 +172,9 @@ def _orientation(mesh: Path, spec: RenderSpec) -> dict[str, Any]:
             )
         source = "umbilicus"
 
-    # The reference wrapper orders the stack so VC3D's normals point outward.
+    # Order the stack so VC3D's normals point outward for auto/outward, inward for inward.
+    # Without an umbilicus, adentro == afuera == 0 so outward leaves the renderer unflipped
+    # and inward passes --flip-normals; reading orientation stays unverified.
     flip = adentro > afuera
     if spec.orientation == "inward":
         flip = not flip
@@ -180,8 +184,9 @@ def _orientation(mesh: Path, spec: RenderSpec) -> dict[str, Any]:
     zr = float(np.median(dr[valid][:, 2]))
     zc = float(np.median(dc[valid][:, 2]))
     if source == "umbilicus":
-        # Port of render_vc3d.orientacion(); it returns (transpose, flip_rows, flip_cols).
-        sn = 1 if adentro > afuera else -1
+        # Port of render_vc3d.orientacion(); it used dr x dc = -(dc x dr), so invert the comparison
+        # here to preserve its (transpose, flip_rows, flip_cols) convention.
+        sn = 1 if afuera > adentro else -1
         transpose = abs(zc) > abs(zr)
         if transpose:
             sn, sz = -sn, (1 if zc > 0 else -1)

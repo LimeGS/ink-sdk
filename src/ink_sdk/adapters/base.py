@@ -170,9 +170,10 @@ def resolve_device(requested: str | None, torch_module=None) -> str:
 def source_scale_issue(segment: Segment, profile: ModelProfile, ctx: RunContext | None = None) -> Issue | None:
     if segment.pixel_um is None:
         return Issue("error", "missing-scale", "surface volume has no scale; pass --voxel-um")
-    from ..prepare import plan_scale
+    from ..prepare import check_isotropic_pixel_um, plan_scale
 
     try:
+        check_isotropic_pixel_um(segment.pixel_um, profile)
         plan_scale(
             segment.pixel_um[0],
             profile,

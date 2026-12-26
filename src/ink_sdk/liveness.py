@@ -26,6 +26,17 @@ def assess_liveness(probability: np.ndarray, *, valid: np.ndarray | None = None)
     values = np.asarray(values, dtype=np.float64).ravel()
     if values.size == 0:
         return {"verdict": "EMPTY", "reason": "no valid pixels", "metrics": {}}
+    nonfinite = int((~np.isfinite(values)).sum())
+    if nonfinite:
+        return {
+            "verdict": "DEGENERATE",
+            "reason": f"{nonfinite} non-finite pixel(s) in valid mask",
+            "metrics": {"valid_pixels": int(values.size), "non_finite_pixels": nonfinite},
+            "interpretation": (
+                "the map contains NaN or Inf values inside valid coverage. "
+                "Do not screen this map."
+            ),
+        }
 
     p50, p99 = (float(x) for x in np.percentile(values, [50, 99]))
     spread = p99 - p50

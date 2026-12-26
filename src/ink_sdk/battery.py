@@ -179,7 +179,7 @@ def run_battery(
     for i, cell in enumerate(cells, 1):
         p = by_id[cell.profile_id]
         tag = f"c{cell.centre:+d}_s{cell.step}"
-        win = work / f"d{p.input.depth}_{tag}.zarr"
+        win = work / f"d{len(cell.layers)}_{tag}.zarr"
         if not win.exists():
             write_zarr(win, np.ascontiguousarray(thick[list(cell.layers)]),
                        attrs={"pixel_um": [pixel_um] * 3, "battery_layers": list(cell.layers)}, overwrite=True)
@@ -278,11 +278,13 @@ def make_images(thick: np.ndarray, results: list[dict], out_dir: Path, threshold
             mosaic = np.concatenate([np.pad(t, ((0, 0), (0, wmax - t.shape[1]), (0, 0)), constant_values=20) for t in tiles], 0)
             name = f"mosaic_{bg}_t{thr:g}.png"; (out_dir / name).write_bytes(png_bytes(mosaic))
             images[name] = {"threshold": thr, "background": bg}
-        same = [v for v in maps.values() if v.shape == shape]
-        frac = np.mean([v >= thr for v in same], 0)
+        from .ensemble import resize_bilinear
+
+        resized = [resize_bilinear(v, shape) for v in maps.values()]
+        frac = np.mean([v >= thr for v in resized], 0)
         heat = np.stack([frac * 255, frac * 200, frac * 60], -1).astype(np.uint8)
         name = f"stability_t{thr:g}.png"; (out_dir / name).write_bytes(png_bytes(_thumb(heat, 1200)))
-        images[name] = {"threshold": thr, "cells": len(same),
+        images[name] = {"threshold": thr, "cells": len(resized),
                         "note": "fraction of cells (all profiles, centres and widths) where the map is >= threshold"}
     return images
 

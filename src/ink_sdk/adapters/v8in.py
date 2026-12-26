@@ -122,8 +122,9 @@ class V8inAdapter(BaseAdapter):
         for old in layer_dir.glob("*.tif"):
             old.unlink()
         # predict.py takes 00.tif, 01.tif, ... and uses the central 24 (same window as A-hn's layers 8..31 of 41).
+        pad = max(2, len(str(layers - 1)))
         for i in range(layers):
-            tifffile.imwrite(layer_dir / f"{i:02d}.tif", np.asarray(prepared.array[i]))
+            tifffile.imwrite(layer_dir / f"{i:0{pad}d}.tif", np.asarray(prepared.array[i]))
         interpreter = model_python(ctx)
         if os.sep in interpreter or (os.altsep and os.altsep in interpreter):
             interpreter = str(Path(interpreter).absolute())  # a path, so not looked up on PATH: make it absolute too

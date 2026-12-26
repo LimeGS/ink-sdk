@@ -8,7 +8,8 @@ from ink_sdk.ensemble import ensemble_battery, map_values, resize_bilinear
 
 def test_villa_values_map_back_to_erwins_scale():
     v = np.array([0, 64, 128, 192, 255], np.float32)
-    assert np.allclose(map_values(v / 255, "ink9um"), np.clip((v - 64) / 128, 0, 1))
+    assert np.allclose(map_values(v / 255, "ink9um"), v / 255)
+    assert np.allclose(map_values(v / 255, "ink9um", clip_display=True), np.clip((v - 64) / 128, 0, 1))
     assert np.allclose(map_values(v / 255, "hecate"), v / 255)
 
 

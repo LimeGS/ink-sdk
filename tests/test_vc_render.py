@@ -306,3 +306,31 @@ def test_render_cache_misses_after_ct_copy_is_widened_into_the_same_out(render_w
     assert rendered.cache_hit is False
     assert (wide - narrow) % 256 == 9  # chunk (0, 0, 0) now holds the source's 9, not the fill value 0
     assert render_with_cache(out, surface_mesh=patch)[1].cache_hit is True
+
+
+def test_orientation_with_umbilicus_matches_vc3d_normal_sign(tmp_path):
+    from ink_sdk.renderers.vc_render_tifxyz import _orientation
+
+    # Cylinder around (200, 200) with increasing col -> theta, increasing row -> z.
+    # For this parameterization, dc x dr points radially outward (away from umbilicus).
+    h, w, radius, centre = 20, 20, 100.0, 200.0
+    th = np.arange(w) * 0.02
+    z = 10.0 + np.arange(h) * 2.0
+    T, Z = np.meshgrid(th, z)
+    X, Y = centre + radius * np.cos(T), centre + radius * np.sin(T)
+    m = tmp_path / "cyl"
+    m.mkdir()
+    for axis, arr in zip("xyz", (X, Y, Z)):
+        tifffile.imwrite(m / f"{axis}.tif", arr.astype(np.float32))
+    umb = tmp_path / "umb.json"
+    umb.write_text(json.dumps({"control_points": [{"x": centre, "y": centre, "z": 0.0}, {"x": centre, "y": centre, "z": 100.0}]}))
+    # Verify actual sign of dc x dr:
+    P = np.stack([X, Y, Z], axis=-1)
+    n_vc3d = np.cross(P[1:-1, 2:] - P[1:-1, :-2], P[2:, 1:-1] - P[:-2, 1:-1])
+    toward = np.stack([centre - X[1:-1, 1:-1], centre - Y[1:-1, 1:-1], np.zeros_like(X[1:-1, 1:-1])], axis=-1)
+    vc3d_points_inward = (n_vc3d * toward).sum(-1).mean() > 0
+
+    out_ori = _orientation(m, RenderSpec(orientation="outward", umbilicus=umb))
+    in_ori = _orientation(m, RenderSpec(orientation="inward", umbilicus=umb))
+    assert out_ori["flip_normals"] is bool(vc3d_points_inward)
+    assert in_ori["flip_normals"] is (not bool(vc3d_points_inward))

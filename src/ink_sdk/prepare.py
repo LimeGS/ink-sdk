@@ -23,6 +23,20 @@ from .profiles import ModelProfile
 RESAMPLE_OUTPUT_UM = 9.362
 
 
+def check_isotropic_pixel_um(pixel_um: tuple[float, float, float], profile: ModelProfile) -> None:
+    """Reject non-finite, non-positive, or anisotropic pixel_um."""
+    if len(pixel_um) != 3:
+        raise IncompatibleScaleError(f"pixel_um must have 3 axes (z, y, x), got {pixel_um!r}")
+    vals = [float(v) for v in pixel_um]
+    if any(not np.isfinite(v) or v <= 0 for v in vals):
+        raise IncompatibleScaleError(f"pixel_um axes must be finite and positive, got {pixel_um!r}")
+    tol = max(0.02 * vals[0], float(profile.input.scale_tolerance_um) * 0.25)
+    if max(vals) - min(vals) > tol:
+        raise IncompatibleScaleError(
+            f"{profile.id} requires isotropic pixel_um, got (z, y, x)={tuple(vals)} um"
+        )
+
+
 def plan_scale(
     source_um: float,
     profile: ModelProfile,
@@ -100,10 +114,11 @@ def pool_volume(volume: np.ndarray, factors_zyx: tuple[int, int, int]) -> np.nda
     if fz == fy == fx == 1:
         return volume
     depth, height, width = volume.shape
+    oz, oy, ox = (depth % fz) // 2, (height % fy) // 2, (width % fx) // 2
     depth -= depth % fz
     height -= height % fy
     width -= width % fx
-    trimmed = volume[:depth, :height, :width]
+    trimmed = volume[oz : oz + depth, oy : oy + height, ox : ox + width]
     reshaped = trimmed.reshape(
         depth // fz, fz, height // fy, fy, width // fx, fx
     )
@@ -155,6 +170,7 @@ def prepare_input(
     profile: ModelProfile,
     *,
     source_um: float,
+    pixel_um: tuple[float, float, float] | None = None,
     cache_dir: Path | None = None,
     resample_from_um: float | None = None,
     roi: tuple[int, int, int, int] | None = None,
@@ -162,8 +178,11 @@ def prepare_input(
 ) -> PreparedInput:
     """Load, scale and optionally crop an input at model resolution."""
     source = Path(source)
+    if pixel_um is not None:
+        check_isotropic_pixel_um(pixel_um, profile)
     plan = plan_scale(source_um, profile, resample_from_um=resample_from_um)
     output_um = plan.output_pixel_um
+    out_pixel_um = (float(source_um), output_um, output_um) if plan.mode == "resample" else (output_um, output_um, output_um)
     cache_dir = Path(cache_dir) if cache_dir is not None else None
 
     if villa_parent_roi:
@@ -190,7 +209,7 @@ def prepare_input(
         y0, y1, x0, x1 = roi
         volume = np.asarray(parent[:, y0:y1, x0:x1])
         return PreparedInput(
-            path=source, array=volume, pixel_um=(output_um,) * 3, source=source,
+            path=source, array=volume, pixel_um=out_pixel_um, source=source,
             scale_plan=plan, roi=roi, origin_px=(x0, y0), valid=volume.any(axis=0),
             receipt={"source": str(source), "villa_parent_roi": True, "parent_shape_zyx": list(parent.shape)},
         )
@@ -202,7 +221,7 @@ def prepare_input(
         return PreparedInput(
             path=source,
             array=volume,
-            pixel_um=(output_um, output_um, output_um),
+            pixel_um=out_pixel_um,
             source=source,
             scale_plan=plan,
             valid=volume.any(axis=0),
@@ -227,7 +246,7 @@ def prepare_input(
         return PreparedInput(
             path=prepared_dir,
             array=volume,
-            pixel_um=(output_um, output_um, output_um),
+            pixel_um=out_pixel_um,
             source=source,
             scale_plan=plan,
             roi=roi,
@@ -264,7 +283,7 @@ def prepare_input(
     if prepared_dir is not None:
         attrs = {
             "axes": ["z", "y", "x"],
-            "pixel_um": [output_um, output_um, output_um],
+            "pixel_um": list(out_pixel_um),
             "ink_sdk_scale_plan": receipt["scale_plan"].__dict__,
             "ink_sdk_source": str(source),
         }
@@ -272,7 +291,7 @@ def prepare_input(
     return PreparedInput(
         path=prepared_dir or source,
         array=volume,
-        pixel_um=(output_um, output_um, output_um),
+        pixel_um=out_pixel_um,
         source=source,
         scale_plan=plan,
         roi=roi,

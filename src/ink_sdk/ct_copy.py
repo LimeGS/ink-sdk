@@ -22,7 +22,7 @@ import numpy as np
 from .errors import ValidationError
 from .renderers.vc_render_tifxyz import _mesh_arrays
 
-DEFAULT_MARGIN = 32
+DEFAULT_MARGIN = 36
 # Mesh points handled at once while finding chunks (bounds the planner's memory).
 BLOCK_POINTS = 4_000_000
 
@@ -81,14 +81,13 @@ def needed_chunks(
 ) -> list[tuple[int, int, int]]:
     """ZYX chunk keys within ``margin`` voxels of the mesh's valid points.
 
-    Each valid point marks the chunks of its 27 neighbours at -margin, 0 and +margin
-    along each axis. Marks go into a boolean chunk grid, a block of mesh rows at a time,
-    so memory stays bounded and a 23 160 x 11 006 export takes minutes, not hours.
+    Each valid point marks every chunk overlapping the cube ``[p - margin, p + margin]``.
+    Marks go into a boolean chunk grid, a block of mesh rows at a time, so memory stays
+    bounded and a 23 160 x 11 006 export takes minutes, not hours.
     """
     x, y, z = _mesh_arrays(mesh)
     limit = [-(-size // chunk) for size, chunk in zip(shape, chunks)]
     hit = np.zeros(limit, dtype=bool)
-    steps = (-margin, 0, margin) if margin else (0,)
     rows, cols = x.shape
     block = max(1, BLOCK_POINTS // cols)
     any_valid = False
@@ -100,17 +99,29 @@ def needed_chunks(
         if not valid.any():
             continue
         any_valid = True
-        # Per axis, the chunk index of each point shifted by each step; -1 marks outside.
-        axes = []
+        los, his = [], []
+        inside = np.ones(int(valid.sum()), dtype=bool)
         for values, chunk, size in zip(zyx, chunks, limit):
-            index = np.floor((values[valid][None, :] + np.asarray(steps)[:, None]) / chunk).astype(np.int64)
-            index[(index < 0) | (index >= size)] = -1
-            axes.append(index)
-        for kz in axes[0]:
-            for ky in axes[1]:
-                for kx in axes[2]:
-                    inside = (kz >= 0) & (ky >= 0) & (kx >= 0)
-                    hit[kz[inside], ky[inside], kx[inside]] = True
+            pts = values[valid]
+            lo = np.floor((pts - margin) / chunk).astype(np.int64)
+            hi = np.floor((pts + margin) / chunk).astype(np.int64)
+            inside &= (hi >= 0) & (lo < size)
+            los.append(lo)
+            his.append(hi)
+        if inside.any():
+            bounds = np.stack(
+                [
+                    np.clip(los[0][inside], 0, limit[0] - 1),
+                    np.clip(his[0][inside], 0, limit[0] - 1),
+                    np.clip(los[1][inside], 0, limit[1] - 1),
+                    np.clip(his[1][inside], 0, limit[1] - 1),
+                    np.clip(los[2][inside], 0, limit[2] - 1),
+                    np.clip(his[2][inside], 0, limit[2] - 1),
+                ],
+                axis=1,
+            )
+            for z0, z1, y0, y1, x0, x1 in np.unique(bounds, axis=0):
+                hit[z0 : z1 + 1, y0 : y1 + 1, x0 : x1 + 1] = True
         done = min(rows, start + block)
         if rows > block and (done == rows or done * 10 // rows > start * 10 // rows):
             say(f"finding chunks: mesh rows {done}/{rows}")
