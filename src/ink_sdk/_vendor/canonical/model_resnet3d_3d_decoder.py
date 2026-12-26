@@ -225,10 +225,6 @@ def load_model(model_path: str, device: torch.device, num_frames: int = 62) -> R
         if unexpected_keys:
             logger.warning("Unexpected checkpoint keys: %s", unexpected_keys[:10])
 
-        if torch.cuda.device_count() > 1:
-            model = nn.DataParallel(model)
-            logger.info("Model wrapped with DataParallel for %s GPUs", torch.cuda.device_count())
-
         model.to(device)
         model.eval()
         logger.info("ResNet3D-152 3D decoder model loaded successfully on %s", device)

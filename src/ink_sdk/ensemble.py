@@ -52,18 +52,25 @@ def resize_bilinear(a: np.ndarray, shape: tuple[int, int]) -> np.ndarray:
     return (top * (1 - fy[:, None]) + bot * fy[:, None]).astype(np.float32)
 
 
-def map_values(p: np.ndarray, adapter: str) -> np.ndarray:
+def map_values(p: np.ndarray, adapter: str, *, clip_display: bool = False) -> np.ndarray:
     p = np.asarray(p, dtype=np.float32)
-    if adapter == "ink9um":
+    if clip_display and adapter == "ink9um":
         return np.clip((p * 255.0 - 64.0) / 128.0, 0.0, 1.0)
     return p
 
 
-def load_side(cell_dir: Path, side: str, adapter: str, shape: tuple[int, int]) -> np.ndarray | None:
+def load_side(
+    cell_dir: Path,
+    side: str,
+    adapter: str,
+    shape: tuple[int, int],
+    *,
+    clip_display: bool = False,
+) -> np.ndarray | None:
     path = Path(cell_dir) / _FILES[side]
     if not path.is_file():
         return None
-    return resize_bilinear(map_values(np.load(path), adapter), shape)
+    return resize_bilinear(map_values(np.load(path), adapter, clip_display=clip_display), shape)
 
 
 def stretch8(m: np.ndarray, lo: float, hi: float, valid: np.ndarray) -> np.ndarray:

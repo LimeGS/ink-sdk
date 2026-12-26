@@ -278,8 +278,16 @@ class Ink9umAdapter(BaseAdapter):
 
         interpreter = model_python(ctx)
         amp = str(ctx.amp or profile.execution.amp)
-        # Upstream names the fp32 path "default"; it has no "fp32" choice.
+        # Upstream has no "fp32" choice; on villa main CUDA, "default" passes dtype=None
+        # to torch.autocast("cuda", dtype=None), which runs FP16 autocast rather than FP32.
         upstream_amp = "default" if amp == "fp32" else amp
+        amp_caveat = None
+        if amp == "fp32" and module == MAIN_MODULE:
+            amp_caveat = (
+                "villa main maps --amp-dtype default to torch.autocast('cuda', dtype=None) "
+                "(FP16 autocast on CUDA, not strict FP32)"
+            )
+            ctx.say(f"warning: {amp_caveat}")
         command = [
             interpreter,
             "-m",
@@ -390,6 +398,7 @@ class Ink9umAdapter(BaseAdapter):
                 "batch": batch_size(profile, ctx),
                 "amp": upstream_amp,
                 "amp_requested": amp,
+                **({"amp_caveat": amp_caveat} if amp_caveat else {}),
                 "runtime_seconds": round(time.time() - started, 2),
                 "statistics": {key: stats(value) for key, value in maps.items()},
                 "non_claims": [

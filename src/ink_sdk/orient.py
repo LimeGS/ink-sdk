@@ -196,13 +196,35 @@ def stack_direction(P: np.ndarray, valid: np.ndarray, volume: Path, ct: str | Pa
                                      order=1).reshape(win, win))
     S = np.array(S)
     layers = _open_layers(volume)
-    nl, Hr, Wr = layers.shape
+    orient_meta: dict[str, Any] = {}
+    zattrs = Path(volume) / ".zattrs"
+    if zattrs.is_file():
+        try:
+            orient_meta = (json.loads(zattrs.read_text(encoding="utf-8")).get("ink_sdk_render") or {}).get("orientation") or {}
+        except (OSError, json.JSONDecodeError):
+            orient_meta = {}
+    traspuesta = bool(orient_meta.get("traspuesta", False))
+    flip_rows = bool(orient_meta.get("filas_invertidas", False))
+    flip_cols = bool(orient_meta.get("columnas_invertidas", False))
+    nl, Hr_raw, Wr_raw = layers.shape
+    Hr, Wr = (Wr_raw, Hr_raw) if traspuesta else (Hr_raw, Wr_raw)
     fy, fx = Hr / H, Wr / W
-    ys = slice(int(round(i0 * fy)), int(round((i0 + win) * fy)))
-    xs = slice(int(round(j0 * fx)), int(round((j0 + win) * fx)))
+    y0, y1 = int(round(i0 * fy)), int(round((i0 + win) * fy))
+    x0, x1 = int(round(j0 * fx)), int(round((j0 + win) * fx))
+    a0, a1, b0, b1 = (x0, x1, y0, y1) if traspuesta else (y0, y1, x0, x1)
+    if flip_rows:
+        a0, a1 = Hr_raw - a1, Hr_raw - a0
+    if flip_cols:
+        b0, b1 = Wr_raw - b1, Wr_raw - b0
     L = []
     for k in range(nl):
-        im = np.asarray(layers[k, ys, xs]).astype(np.float32)
+        im = np.asarray(layers[k, a0:a1, b0:b1]).astype(np.float32)
+        if flip_cols:
+            im = im[:, ::-1]
+        if flip_rows:
+            im = im[::-1]
+        if traspuesta:
+            im = im.T
         L.append(ndi.zoom(im, (win / im.shape[0], win / im.shape[1]), order=1)[:win, :win])
     L = np.array(L)
 
@@ -232,7 +254,8 @@ def orient(mesh: Path, volume: Path, ct: str | Path, *, adapter: str | None = No
            mesh_divisor: float = 1.0, distance_vx: float = 1000.0, win: int = 48, T: int = 16) -> dict[str, Any]:
     """Full report: sheet side, stack direction, which face layer 0 is on, recommended map."""
     P, valid, scale = load_mesh(mesh)
-    side = sheet_side(P, valid, scale * mesh_divisor, distance_vx=distance_vx)
+    P_scaled = np.where(valid[..., None], P / mesh_divisor, P)
+    side = sheet_side(P_scaled, valid, scale * mesh_divisor, distance_vx=distance_vx)
     stack = stack_direction(P, valid, volume, ct, ct_level=ct_level, mesh_divisor=mesh_divisor, win=win, T=T)
     layer0 = "undetermined"
     if side["decided"] and stack["decided"]:

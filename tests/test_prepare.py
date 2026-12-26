@@ -145,3 +145,27 @@ def test_an_interrupted_prepare_is_redone_not_read_back_as_zeros(tmp_path, monke
     again = prepare_input(path, profile, source_um=2.4, cache_dir=tmp_path / "cache")
     assert again.receipt["cache_hit"] is False
     assert int(np.asarray(again.array).min()) == 9
+
+
+def test_pool_trims_remainder_symmetrically():
+    volume = np.arange(10 * 4 * 4, dtype=np.uint8).reshape(10, 4, 4)
+    pooled = pool_volume(volume, (4, 4, 4))
+    assert pooled.shape == (2, 1, 1)
+    # 10 % 4 = 2 -> offset 1 on Z, so layers 1..9 are pooled (not 0..8)
+    assert pooled[0, 0, 0] == round(volume[1:5].mean())
+    assert pooled[1, 0, 0] == round(volume[5:9].mean())
+
+
+def test_anisotropic_pixel_um_is_rejected(tmp_path):
+    import pytest
+
+    from ink_sdk.adapters.base import source_scale_issue
+    from ink_sdk.contracts import Segment
+    from ink_sdk.errors import IncompatibleScaleError
+
+    profile = get_profile("hecate@9.6um")
+    seg = Segment("s", tmp_path, pixel_um=(9.6, 2.4, 2.4), depth=16, dtype="uint8")
+    issue = source_scale_issue(seg, profile)
+    assert issue is not None and issue.code == "incompatible-scale"
+    with pytest.raises(IncompatibleScaleError, match="isotropic"):
+        prepare_input(tmp_path / "missing.zarr", profile, source_um=9.6, pixel_um=(9.6, 2.4, 2.4))

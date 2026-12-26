@@ -61,6 +61,12 @@ def crop_tifxyz(
         raise ValidationError("--size must be at least 3")
     x, y, z = _mesh_arrays(mesh)
     valid = _valid(x, y, z)
+    mask_path = mesh / "mask.tif"
+    mask = tifffile.imread(mask_path) if mask_path.is_file() else None
+    if mask is not None:
+        if mask.shape != x.shape:
+            raise ValidationError(f"mask.tif shape {mask.shape} != mesh shape {x.shape}")
+        valid &= mask > 0
     height, width = x.shape
     if roi is None:
         roi = densest_window(valid, int(size))  # type: ignore[arg-type]
@@ -77,6 +83,8 @@ def crop_tifxyz(
     out.mkdir(parents=True, exist_ok=True)
     for name, array in zip("xyz", (x, y, z)):
         tifffile.imwrite(out / f"{name}.tif", np.ascontiguousarray(array[y0:y1, x0:x1]))
+    if mask is not None:
+        tifffile.imwrite(out / "mask.tif", np.ascontiguousarray(mask[y0:y1, x0:x1]))
     meta_path = mesh / "meta.json"
     meta: dict[str, Any] = json.loads(meta_path.read_text()) if meta_path.is_file() else {"format": "tifxyz"}
     if "shape_yx" in meta:

@@ -141,21 +141,30 @@ def test_needed_chunks_stay_inside_the_array(tmp_path):
 
 
 def _brute_force_chunks(mesh: Path, shape, chunks, margin) -> list[tuple[int, int, int]]:
-    """Every point, every -margin/0/+margin neighbour: the definition needed_chunks implements."""
+    """Every point, every chunk overlapping [p - margin, p + margin]."""
     x, y, z = (tifffile.imread(mesh / f"{axis}.tif").astype(np.float64) for axis in "xyz")
     limit = [-(-size // chunk) for size, chunk in zip(shape, chunks)]
     keys = set()
-    steps = (-margin, 0, margin) if margin else (0,)
     for point in zip(z.ravel(), y.ravel(), x.ravel()):
         if not all(np.isfinite(v) and v >= 0 for v in point):
             continue
-        for dz in steps:
-            for dy in steps:
-                for dx in steps:
-                    key = tuple(int(np.floor((v + d) / c)) for v, d, c in zip(point, (dz, dy, dx), chunks))
-                    if all(0 <= key[i] < limit[i] for i in range(3)):
-                        keys.add(key)
+        ranges = [
+            range(max(0, int(np.floor((v - margin) / c))), min(lim, int(np.floor((v + margin) / c)) + 1))
+            for v, c, lim in zip(point, chunks, limit)
+        ]
+        for kz in ranges[0]:
+            for ky in ranges[1]:
+                for kx in ranges[2]:
+                    keys.add((kz, ky, kx))
     return sorted(keys)
+
+
+def test_needed_chunks_includes_intermediate_chunks_when_margin_exceeds_chunk_size(tmp_path):
+    mesh = _mesh(tmp_path / "mesh", z=20.0)
+    keys = needed_chunks(mesh, list(SHAPE), list(CHUNKS), margin=16)
+    # z=20 with margin=16 covers z in [4, 36] -> chunk indices 0, 1, 2, 3, 4 (none skipped!)
+    z_indices = sorted({k[0] for k in keys})
+    assert z_indices == [0, 1, 2, 3, 4]
 
 
 @pytest.mark.parametrize("margin", [0, 3, 8, 20])

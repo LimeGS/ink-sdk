@@ -70,3 +70,14 @@ def test_cli_crop(tmp_path):
     assert json.loads(result.stdout)["roi_yx"] == [0, 5, 0, 5]
     refused = CliRunner().invoke(app, ["crop", "--tifxyz", str(mesh), "--out", str(tmp_path / "x")])
     assert refused.exit_code == 2
+
+
+def test_crop_preserves_and_respects_mask_tif(tmp_path):
+    mesh = _mesh(tmp_path / "mesh", np.ones((12, 12), dtype=bool))
+    mask = np.zeros((12, 12), dtype=np.uint8)
+    mask[4:10, 5:11] = 255
+    tifffile.imwrite(mesh / "mask.tif", mask)
+    result = crop_tifxyz(mesh, tmp_path / "crop", size=4)
+    assert result["roi_yx"] == [4, 8, 5, 9]
+    cropped_mask = tifffile.imread(tmp_path / "crop" / "mask.tif")
+    assert cropped_mask.shape == (4, 4) and np.all(cropped_mask == 255)

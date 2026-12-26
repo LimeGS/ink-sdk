@@ -44,3 +44,33 @@ def test_combine_rejects_bad_input(tmp_path):
         combine([a, a], "max", "forward", tmp_path / "o")
     with pytest.raises(FileNotFoundError):
         combine([a, a], "product", "reverse", tmp_path / "o")
+
+
+def test_combine_primary_and_receipt_guards(tmp_path):
+    from ink_sdk.errors import ValidationError
+
+    a = _run(tmp_path, "a", [[0.2, 0.8]], [[0.9, 0.9]])
+    (a / "INK_SDK_RECEIPT.json").write_text(json.dumps({
+        "primary": "forward", "input": {"origin_px": [0, 0], "roi": None},
+    }))
+    b = _run(tmp_path, "b", [[0.1, 0.1]], [[0.5, 1.0]])
+    np.save(b / "probability_primary.npy", np.asarray([[0.5, 1.0]], np.float32))
+    (b / "INK_SDK_RECEIPT.json").write_text(json.dumps({
+        "primary": "reverse", "input": {"origin_px": [0, 0], "roi": None},
+    }))
+    (b / "LANE_NOT_USABLE").write_text("DEGENERATE\n")
+
+    receipt = combine([a, b], "product", "primary", tmp_path / "prim")
+    assert np.allclose(np.load(tmp_path / "prim" / "probability_primary.npy"), [[0.1, 0.8]])
+    assert receipt["resolved_sides"] == ["forward", "reverse"]
+    assert any("LANE_NOT_USABLE" in w for w in receipt["warnings"])
+
+    warn_rec = combine([a, b], "product", "forward", tmp_path / "fwd")
+    assert any("primary is 'reverse'" in w for w in warn_rec["warnings"])
+
+    c = _run(tmp_path, "c", [[0.5, 0.5]])
+    (c / "INK_SDK_RECEIPT.json").write_text(json.dumps({
+        "primary": "forward", "input": {"origin_px": [10, 0], "roi": [0, 1, 10, 12]},
+    }))
+    with pytest.raises(ValidationError, match="origin_px"):
+        combine([a, c], "product", "forward", tmp_path / "bad")
