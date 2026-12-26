@@ -82,7 +82,7 @@ def _rebuild_profile(weights: bytes, config: bytes):
 
 
 def _serve(files):
-    def fake_download(*, repo_id, filename, revision, local_dir):
+    def fake_download(*, repo_id, filename, revision, local_dir, force_download=False):
         path = Path(local_dir) / filename
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(files[filename])
@@ -197,10 +197,221 @@ def test_fetch_v8in_downloads_the_checkpoint_folder(tmp_path, monkeypatch):
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "model.safetensors").write_bytes(payload)
         (folder / "config.json").write_text("{}")
+        (folder / "meta.json").write_text("extra")
         return local_dir
 
     monkeypatch.setattr(huggingface_hub, "snapshot_download", fake_snapshot)
     destination = fetch_profile(profile, models_dir=tmp_path / "models")
     assert destination.read_bytes() == payload and (destination.parent / "config.json").is_file()
     assert seen["allow_patterns"] == ["checkpoints/hn4_s0_final/*"]
-    assert Path(seen["local_dir"]) == tmp_path / "models" / "pherc0306b-ink-ahn"
+    assert destination.with_name("meta.json").read_text() == "extra"
+
+
+def _v8in_profile(profile_id):
+    profile = get_profile(profile_id).model_copy(deep=True)
+    weights = b"verified weights"
+    profile.checkpoint.bytes = len(weights)
+    profile.checkpoint.sha256 = hashlib.sha256(weights).hexdigest()
+    return profile, weights
+
+
+@pytest.mark.parametrize("profile_id", [
+    "v8in@ink-8um-v8in", "v8in@jeff-0846a-sub8", "v8in@pherc0306b-ahn-s0",
+    "v8in@pherc0306b-ahn-s1", "v8in@pherc0306b-ahn-s2",
+])
+def test_fetch_v8in_repairs_only_missing_files(tmp_path, monkeypatch, profile_id):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile(profile_id)
+    destination = profile.checkpoint_path(tmp_path)
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(weights)
+    missing = ["config.json"]
+    if profile_id == "v8in@ink-8um-v8in":
+        missing += ["predict.py", "ink8um/__init__.py", "ink8um/inference.py", "ink8um/modeling.py"]
+
+    calls = []
+
+    def download(**kwargs):
+        filename = kwargs["filename"]
+        calls.append((kwargs["repo_id"], kwargs["revision"], filename))
+        return _serve({filename: b"restored"})(**kwargs)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **kw: pytest.fail("full snapshot"))
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    folder = Path(profile.upstream_checkpoint_path).parent
+    assert fetch_profile(profile, models_dir=tmp_path) == destination
+    assert sorted(calls) == sorted(
+        (profile.source.repo, profile.source.revision, (folder / name).as_posix()) for name in missing
+    )
+    for name in missing:
+        assert (destination.parent / name).read_bytes() == b"restored"
+
+    calls.clear()
+    assert fetch_profile(profile, models_dir=tmp_path) == destination
+    assert not calls
+    assert destination.read_bytes() == weights
+
+
+def test_fetch_v8in_rejects_incomplete_snapshot_and_retries(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@ink-8um-v8in")
+    destination = profile.checkpoint_path(tmp_path)
+
+    def partial_snapshot(*, local_dir, **kwargs):
+        folder = Path(local_dir)
+        (folder / "model.safetensors").write_bytes(weights)
+        (folder / "config.json").write_bytes(b"existing config")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", partial_snapshot)
+    with pytest.raises(ModelIntegrityError, match="predict.py"):
+        fetch_profile(profile, models_dir=tmp_path)
+
+    files = {"predict.py": b"script", "ink8um/__init__.py": b"", "ink8um/inference.py": b"inference"}
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", _serve(files))
+    with pytest.raises(ModelIntegrityError, match="modeling.py"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert not (destination.parent / "predict.py").exists()
+    files["ink8um/modeling.py"] = b"model"
+    assert fetch_profile(profile, models_dir=tmp_path) == destination
+    assert (destination.parent / "config.json").read_bytes() == b"existing config"
+    assert destination.read_bytes() == weights
+
+
+def test_fetch_v8in_checks_companion_paths_before_restoring(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@ink-8um-v8in")
+    destination = profile.checkpoint_path(tmp_path)
+    destination.parent.mkdir(parents=True)
+    destination.write_bytes(weights)
+    (destination.parent / "ink8um").write_bytes(b"existing file")
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda **kw: pytest.fail("unexpected transfer"))
+    with pytest.raises(ModelIntegrityError, match="ink8um"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert destination.read_bytes() == weights
+
+
+@pytest.mark.parametrize("failure", [None, "digest", "size", "transfer", "missing config", "placement"])
+def test_fetch_v8in_overwrite_stages_before_replacing(tmp_path, monkeypatch, failure):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@pherc0306b-ahn-s0")
+    target = profile.checkpoint_path(tmp_path)
+    target.parent.mkdir(parents=True)
+    original = b"x" * len(weights)
+    target.write_bytes(original)
+    config = target.with_name("config.json")
+    calls = []
+
+    def download(*, repo_id, filename, revision, local_dir, force_download=False):
+        assert (repo_id, revision) == (profile.source.repo, profile.source.revision)
+        assert target.read_bytes() == original
+        path = Path(local_dir) / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        calls.append((filename, force_download))
+        if filename == profile.upstream_checkpoint_path:
+            path.write_bytes({"digest": original, "size": weights[:-1]}.get(failure, weights))
+            if failure == "transfer":
+                raise OSError("transfer interrupted")
+            if failure == "placement":
+                config.mkdir()
+        elif failure != "missing config":
+            path.write_bytes(b"{}")
+        return str(path)
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **kw: pytest.fail("stale snapshot"))
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    with pytest.raises(ModelIntegrityError, match="Pass --overwrite"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert not calls
+
+    if failure:
+        with pytest.raises(ModelIntegrityError):
+            fetch_profile(profile, models_dir=tmp_path, overwrite=True)
+        assert target.read_bytes() == original
+        if failure == "placement":
+            config.rmdir()
+        assert not config.exists()
+        failure = None
+        calls.clear()
+
+    assert fetch_profile(profile, models_dir=tmp_path, overwrite=True) == target
+    assert calls == [("checkpoints/hn4_s0_final/config.json", False), (profile.upstream_checkpoint_path, True)]
+    assert target.read_bytes() == weights and config.read_bytes() == b"{}"
+    calls.clear()
+    assert fetch_profile(profile, models_dir=tmp_path, overwrite=True) == target
+    assert not calls
+
+
+@pytest.mark.parametrize("failure", ["digest", "interrupted", "interrupted after weights"])
+def test_fetch_v8in_retries_initial_snapshot_without_overwrite(tmp_path, monkeypatch, failure):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@pherc0306b-ahn-s0")
+    target = profile.checkpoint_path(tmp_path)
+    transfers = []
+
+    def snapshot(*, local_dir, **kwargs):
+        staged = Path(local_dir) / profile.upstream_checkpoint_path
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        transfers.append(staged)
+        if len(transfers) == 1:
+            staged.write_bytes({
+                "digest": b"x" * len(weights),
+                "interrupted": weights[:-1],
+                "interrupted after weights": weights,
+            }[failure])
+            if failure != "digest":
+                raise OSError("transfer interrupted")
+        else:
+            staged.write_bytes(weights)
+        staged.with_name("config.json").write_bytes(b"{}")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", _serve({"checkpoints/hn4_s0_final/config.json": b"{}"}))
+    with pytest.raises(ModelIntegrityError, match="downloaded digest|transfer interrupted"):
+        fetch_profile(profile, models_dir=tmp_path)
+    if failure == "interrupted after weights":
+        assert target.read_bytes() == weights
+    else:
+        assert not target.exists()
+    assert fetch_profile(profile, models_dir=tmp_path) == target
+    assert len(transfers) == (1 if failure == "interrupted after weights" else 2)
+    assert target.read_bytes() == weights and target.with_name("config.json").read_bytes() == b"{}"
+
+
+@pytest.mark.parametrize("name", ["config.json", "predict.py", "ink8um"])
+def test_fetch_v8in_rejects_overlapping_paths_before_download(tmp_path, monkeypatch, name):
+    import huggingface_hub
+
+    profile, _ = _v8in_profile("v8in@ink-8um-v8in")
+    profile.checkpoint.path = f"models/{name}"
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", lambda **kw: pytest.fail("unexpected transfer"))
+    with pytest.raises(ModelIntegrityError, match="overlaps"):
+        fetch_profile(profile, models_dir=tmp_path)
+
+
+def test_fetch_v8in_checks_extra_snapshot_paths_before_install(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    profile, weights = _v8in_profile("v8in@pherc0306b-ahn-s0")
+    profile.checkpoint.path = "local/weights"
+    root = tmp_path / "local"
+
+    def snapshot(*, local_dir, **kwargs):
+        path = Path(local_dir) / profile.upstream_checkpoint_path
+        (path.parent / "weights").mkdir(parents=True)
+        path.write_bytes(weights)
+        path.with_name("config.json").write_bytes(b"{}")
+        (path.parent / "weights" / "meta.json").write_bytes(b"extra")
+
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", snapshot)
+    with pytest.raises(ModelIntegrityError, match="conflicting"):
+        fetch_profile(profile, models_dir=tmp_path)
+    assert not list(root.iterdir())
+
+    profile.checkpoint.path = "local/model.safetensors"
+    assert fetch_profile(profile, models_dir=tmp_path).read_bytes() == weights
+    assert (root / "weights" / "meta.json").read_bytes() == b"extra"

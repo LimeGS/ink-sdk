@@ -28,17 +28,31 @@ def fetch_profile(
     overwrite: bool = False,
     progress: Callable[[str], None] | None = None,
 ) -> Path:
+    v8in_snapshot = profile.adapter == "v8in" and profile.checkpoint.url is None
+    if v8in_snapshot:
+        upstream = Path(profile.upstream_checkpoint_path)
+        if upstream.is_absolute() or ".." in upstream.parts or not upstream.name:
+            raise ModelIntegrityError(f"invalid v8-in checkpoint path: {upstream}")
+        reserved = {Path(name).parts[0] for name in _required_v8in_files(profile)}
+        if Path(profile.checkpoint.path).name in reserved or upstream.name in reserved:
+            raise ModelIntegrityError("v8-in checkpoint overlaps a required companion")
     destination = profile.checkpoint_path(models_dir)
     if destination.is_file():
         checksum = _hash(destination)
-        if destination.stat().st_size == profile.checkpoint.bytes and checksum == profile.checkpoint.sha256:
-            if progress:
-                progress(f"already verified: {destination}")
-            return destination
-        if not overwrite:
+        valid = destination.stat().st_size == profile.checkpoint.bytes and checksum == profile.checkpoint.sha256
+        if not valid and not overwrite:
             raise ModelIntegrityError(
                 f"existing checkpoint does not match the pin: {destination}. Pass --overwrite."
             )
+        if v8in_snapshot:
+            missing = _missing_v8in_files(profile, destination)
+            if missing or not valid:
+                _repair_v8in(profile, destination, missing, progress, replace_weights=not valid)
+                return destination
+        if valid:
+            if progress:
+                progress(f"already verified: {destination}")
+            return destination
     destination.parent.mkdir(parents=True, exist_ok=True)
     if profile.checkpoint.url is not None:
         return _fetch_url(profile, destination, progress)
@@ -190,6 +204,75 @@ def _fetch_url(profile: ModelProfile, destination: Path, progress) -> Path:
     return destination
 
 
+def _required_v8in_files(profile: ModelProfile) -> list[str]:
+    required = ["config.json"]
+    # Fine-tunes use the base predictor or V8IN_CODE, not a copy in their own folder.
+    if profile.source.repo == "YoussefMoNader/ink-8um-v8in":
+        required.extend(("predict.py", "ink8um/__init__.py", "ink8um/inference.py", "ink8um/modeling.py"))
+    return required
+
+
+def _missing_v8in_files(profile: ModelProfile, destination: Path) -> list[str]:
+    return [name for name in _required_v8in_files(profile) if not (destination.parent / name).is_file()]
+
+
+def _repair_v8in(
+    profile: ModelProfile, destination: Path, missing: list[str], progress, *, replace_weights: bool
+) -> None:
+    try:
+        from huggingface_hub import hf_hub_download
+    except ImportError as exc:
+        raise MissingDependencyError("fetch needs huggingface_hub; install ink-sdk[fetch]") from exc
+
+    upstream = Path(profile.upstream_checkpoint_path)
+    files = [(upstream.parent / name, destination.parent / name) for name in missing]
+    _check_v8in_targets(files)
+    # Matching Hub revision metadata can hide local corruption. Fetch a fresh
+    # copy and publish it last, after all missing companion files are in place.
+    if replace_weights:
+        files.append((upstream, destination))
+    if progress:
+        names = ", ".join(source.as_posix() for source, _ in files)
+        progress(f"restoring {names} from {profile.source.repo} @{profile.source.revision}")
+    with tempfile.TemporaryDirectory(prefix="ink-sdk-fetch-", dir=destination.parent) as tmp:
+        staged = []
+        for source, target in files:
+            filename = source.as_posix()
+            try:
+                path = Path(
+                    hf_hub_download(
+                        repo_id=profile.source.repo,
+                        revision=profile.source.revision,
+                        filename=filename,
+                        local_dir=tmp,
+                        force_download=target == destination,
+                    )
+                )
+            except Exception as exc:
+                raise ModelIntegrityError(f"download failed for {profile.source.repo}/{filename}: {exc}") from exc
+            if not path.is_file():
+                raise ModelIntegrityError(f"{profile.source.repo} has no {filename} at {profile.source.revision}")
+            if target == destination:
+                _check_pin(path, profile, f"{profile.source.repo}/{filename}")
+            staged.append((path, target))
+        _place_v8in_files(staged)
+
+
+def _check_v8in_targets(files: list[tuple[Path, Path]]) -> None:
+    for _, target in files:
+        if target.is_dir() or any(parent.exists() and not parent.is_dir() for parent in target.parents):
+            raise ModelIntegrityError(f"cannot restore v8-in file at {target}")
+
+
+def _place_v8in_files(files: list[tuple[Path, Path]]) -> None:
+    for path, target in files:
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path.replace(target)
+        except OSError as exc:
+            raise ModelIntegrityError(f"could not place v8-in file at {target}: {exc}") from exc
+
+
 def _fetch_v8in(profile: ModelProfile, destination: Path, progress) -> Path:
     """v8-in style checkpoints run with the model repository's predict.py, which needs the config.json next to
     the weights and, for the base repository, predict.py and the ink8um package. Download that folder at the
@@ -199,26 +282,51 @@ def _fetch_v8in(profile: ModelProfile, destination: Path, progress) -> Path:
     except ImportError as exc:
         raise MissingDependencyError("fetch needs huggingface_hub; install ink-sdk[fetch]") from exc
     upstream = Path(profile.upstream_checkpoint_path)
-    root = profile.checkpoint_path(Path("/")).relative_to("/")
-    local_root = destination
-    for _ in upstream.parts:
-        local_root = local_root.parent
     folder = upstream.parent.as_posix()
     patterns = [f"{folder}/*"] if folder not in ("", ".") else ["*.safetensors", "*.json", "*.py", "ink8um/**"]
     if progress:
-        progress(f"downloading {profile.source.repo} {patterns} @{profile.source.revision} -> {local_root}")
-    try:
-        snapshot_download(
-            repo_id=profile.source.repo,
-            revision=profile.source.revision,
-            allow_patterns=patterns,
-            local_dir=str(local_root),
+        progress(f"downloading {profile.source.repo} {patterns} @{profile.source.revision} -> {destination.parent}")
+    with tempfile.TemporaryDirectory(prefix="ink-sdk-fetch-", dir=destination.parent) as tmp:
+        checkpoint = Path(tmp) / upstream
+        try:
+            snapshot_download(
+                repo_id=profile.source.repo,
+                revision=profile.source.revision,
+                allow_patterns=patterns,
+                local_dir=tmp,
+            )
+        except Exception as exc:
+            # A companion can fail after the large checkpoint finished. Retain
+            # only verified weights so the next fetch can repair that install.
+            if checkpoint.is_file() and not destination.exists():
+                try:
+                    _check_pin(checkpoint, profile, f"{profile.source.repo}/{upstream}")
+                    checkpoint.replace(destination)
+                except (ModelIntegrityError, OSError):
+                    pass
+            raise ModelIntegrityError(f"download failed for {profile.source.repo}/{upstream}: {exc}") from exc
+        if not checkpoint.is_file():
+            raise ModelIntegrityError(f"{profile.source.repo} has no {upstream} at {profile.source.revision}")
+        _check_pin(checkpoint, profile, f"{profile.source.repo}/{upstream}")
+        # Preserve selected extras such as meta.json, but leave Hub's local
+        # transfer metadata behind in the temporary directory.
+        files = []
+        for path in checkpoint.parent.rglob("*"):
+            relative = path.relative_to(checkpoint.parent)
+            if relative.parts[0] == ".cache" or path == checkpoint or not path.is_file():
+                continue
+            target = destination.parent / relative
+            if target == destination or destination in target.parents:
+                raise ModelIntegrityError(f"conflicting v8-in snapshot path: {target}")
+            files.append((path, target))
+        files.append((checkpoint, destination))
+        _check_v8in_targets(files)
+        _place_v8in_files(files)
+    missing = _missing_v8in_files(profile, destination)
+    if missing:
+        raise ModelIntegrityError(
+            f"{profile.source.repo} @{profile.source.revision} is missing v8-in files: {', '.join(missing)}"
         )
-    except Exception as exc:
-        raise ModelIntegrityError(f"download failed for {profile.source.repo} ({root}): {exc}") from exc
-    if not destination.is_file():
-        raise ModelIntegrityError(f"{profile.source.repo} has no {upstream} at {profile.source.revision}")
-    _check_pin(destination, profile, f"{profile.source.repo}/{upstream}")
     if progress:
         progress(f"placed {destination}")
     return destination
