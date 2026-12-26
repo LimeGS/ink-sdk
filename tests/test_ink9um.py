@@ -134,7 +134,8 @@ def test_device_args_follow_what_upstream_infer_supports(tmp_path):
     assert len(said) == 1 and "villa checkout from main" in said[0]
 
 
-def test_ink9um_passes_device_to_villa_main(tmp_path, monkeypatch):
+@pytest.mark.parametrize("device", ["mps", "mps:0"])
+def test_ink9um_passes_device_to_villa_main(tmp_path, monkeypatch, device):
     root = _villa_main(tmp_path)
     (root / "vesuvius" / "src" / "vesuvius" / "ink_detection" / "inference" / "infer.py").write_text(
         'parser.add_argument("--device")\n'
@@ -162,7 +163,7 @@ def test_ink9um_passes_device_to_villa_main(tmp_path, monkeypatch):
         scale_plan=ScalePlan(9.6, 9.6, "native"),
         valid=np.ones((8, 8), dtype=bool),
     )
-    ctx = RunContext(villa=root, workdir=tmp_path / "work", models_dir=tmp_path, device="mps")
+    ctx = RunContext(villa=root, workdir=tmp_path / "work", models_dir=tmp_path, device=device)
     raw = Ink9umAdapter().run(prepared, profile, ctx)
     infer_call = next(c for c in calls if len(c) > 2 and c[2] == MAIN_MODULE)
     assert infer_call[-2:] == ["--device", "mps"]

@@ -85,7 +85,8 @@ def _device_args(
     except OSError:
         has_device = False
     if has_device:
-        return ["--device", value], {}
+        # Villa exposes its single MPS device without an index.
+        return ["--device", "mps" if value == "mps:0" else value], {}
     if value == "cpu":
         return [], {"CUDA_VISIBLE_DEVICES": ""}
     if value != "cuda" and say:
